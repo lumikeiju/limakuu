@@ -1,4 +1,4 @@
-# Repository conventions
+# Limakuu conventions
 
 Read this file and CONTRIBUTING.md before making changes. Follow any applicable component-specific instructions.
 
@@ -38,6 +38,10 @@ Read this file and CONTRIBUTING.md before making changes. Follow any applicable 
 - Use only Added, Changed, and Removed, in that order. Omit empty categories. Within each category, list the highest-impact changes first.
 - Describe the net changes since the previous release. Exclude intermediate work and fixes for issues introduced and resolved during the same development cycle. Include fixes for previously released bugs under Changed.
 
-## Initial setup
+## Component boundaries
 
-When initializing a new project from this template, follow `.agents/skills/initial-setup/SKILL.md`.
+- Each mod in `mods/<id>/` owns its source, tests, documentation, license notices, version and changelog. Keep work scoped to the requested component. Use the root changelog only for shared changes.
+- Register each mod in `catalog/components.json`. Keep version values in the component. Release one component at a time and promote the tested beta bytes to stable without rebuilding.
+- Share development tools in `scripts/`. Each mod must install independently without modifying another mod or the user's global UE4SS configuration.
+- Keep game binaries, extracted assets, dumps, saves, player identifiers and local logs out of Git. Use synthetic fixtures for automated tests.
+- Report live game tests separately from offline checks. For seedeeps, verify remote values on a guest before claiming party-wide support.

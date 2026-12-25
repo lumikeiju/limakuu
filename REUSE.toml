@@ -1,0 +1,17 @@
+version = 1
+
+[[annotations]]
+path = [
+    ".editorconfig", ".gitattributes", ".github/**", ".gitignore", ".prettierignore",
+    ".python-version", "AGENTS.md", "CHANGELOG.md", "CONTRIBUTING.md", "README.md",
+    "bun.lock", "catalog/**", "justfile", "limakuu.code-workspace", "package.json",
+    "prettier.config.mjs", "pyproject.toml",
+    "scripts/**", "uv.lock",
+]
+SPDX-FileCopyrightText = "Lumikeiju"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+[[annotations]]
+path = "mods/seedeeps/**"
+SPDX-FileCopyrightText = "Lumikeiju"
+SPDX-License-Identifier = "AGPL-3.0-or-later"

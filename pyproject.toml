@@ -1,0 +1,17 @@
+[project]
+name = "limakuu-tools"
+license = "AGPL-3.0-or-later"
+version = "0"  # Local tooling metadata only. Mods are versioned independently.
+requires-python = ">=3.12"
+
+[tool.uv]
+package = false
+
+[dependency-groups]
+dev = ["pytest>=9,<10", "reuse[charset-normalizer]>=6,<7", "ruff>=0.14,<1"]
+
+[tool.ruff]
+target-version = "py312"
+
+[tool.pytest.ini_options]
+testpaths = ["scripts/tests"]

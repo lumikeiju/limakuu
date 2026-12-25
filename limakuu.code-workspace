@@ -1,0 +1,6 @@
+{
+  "folders": [{ "path": "." }],
+  "extensions": {
+    "recommendations": ["editorconfig.editorconfig", "charliermarsh.ruff", "sumneko.lua"]
+  }
+}
