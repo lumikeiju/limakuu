@@ -1,5 +1,5 @@
 {
-  "name": "peruskivi",
+  "name": "limakuu",
   "packageManager": "bun@1.5.0",
   "private": true,
   "devDependencies": {

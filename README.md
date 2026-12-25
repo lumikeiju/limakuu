@@ -1,41 +1,32 @@
-# Peruskivi
+# Limakuu
 
-_Peruskivi_ means “foundation stone” in Finnish. This lightweight, opinionated GitHub repository template gives new projects a consistent starting point for tooling, development conventions, and automation.
+Independent mods and utilities for [Goobies 2](https://store.steampowered.com/app/3565090/Goobies_2/), maintained by [lumikeiju](https://github.com/lumikeiju).
 
-## Getting started
+| Component | Purpose | Status |
+| --- | --- | --- |
+| [seedeeps](mods/seedeeps/README.md) | Show each party member's current DPS, highest DPS and kill count | Investigating multiplayer data availability |
 
-1. Select **Use this template** on GitHub.
-2. Create and clone your new repository.
-3. Open the repository in your preferred editor.
-4. Describe what you want to build and ask your coding agent to follow the [initial-setup skill](.agents/skills/initial-setup/SKILL.md).
+There are no installable mods yet. Each mod will ship separately with its own version, changelog and installation instructions.
 
-## Defaults
+## Development
 
-| Area                      | Preference                       |
-| ------------------------- | -------------------------------- |
-| JavaScript and TypeScript | Bun, TypeScript, and Prettier    |
-| Python                    | uv, Ruff, and pytest             |
-| Containers                | Podman with Docker compatibility |
-| Task automation           | just                             |
-| Continuous integration    | GitHub Actions                   |
-| Release promotion         | `main` → `beta` → `stable`       |
-| Licensing                 | [REUSE](https://reuse.software/) |
-| Documentation             | Silmarin                         |
+Install [just](https://just.systems/), [uv](https://docs.astral.sh/uv/) and [Bun](https://bun.com/). CI uses uv v0.13.15 and Bun v1.5.0. From the repository root, run:
 
-Apply only the tooling appropriate to each project.
+```sh
+just setup
+just check
+```
 
-## Maintenance
+`just setup` installs the locked development tools. `just check` verifies the lockfiles, audits dependencies, and runs formatting, REUSE and catalog checks. Prettier checks Markdown, JSON and YAML. Ruff checks Python. Installation and auditing require internet access. No game, Steam credentials or environment file is needed for repository checks.
 
-Install [Bun](https://bun.com/) and [just](https://just.systems/).
+- `just test` runs the catalog tests independently of the network audit.
+- `just maintain` upgrades compatible development dependencies, audits the result, applies Prettier and Ruff formatting, and runs the checks again. Review lockfile changes before committing.
+- `just` lists the available recipes.
 
-| Command | Purpose |
-| --- | --- |
-| `just` | List available commands |
-| `just check` | Verify the locked installation, audit dependencies, and check formatting |
-| `just maintain` | Update dependencies, apply compatible security fixes, format files, and run `just check` |
+## Organization
 
-Update Bun separately with `bun upgrade`.
+The [component catalog](catalog/components.json) maps each ID to its directory and UE4SS install name. The ID is the path relative to this repository. Shared tools live in `scripts/`. Each mod owns its implementation and release metadata. See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow.
 
-## Contributing
+## License
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+Copyright © Lumikeiju. The shared tools and [seedeeps](mods/seedeeps/README.md) are licensed under the [GNU Affero General Public License, version 3 or later](LICENSES/AGPL-3.0-or-later.txt). See [REUSE.toml](REUSE.toml) for file coverage.

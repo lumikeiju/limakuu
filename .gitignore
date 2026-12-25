@@ -1,35 +1,31 @@
-# Dependencies
-node_modules/
+# Dependencies and local tooling
 .venv/
-
-# Build and distribution
-build/
-dist/
-*.egg-info/
-
-# Caches
-.cache/
+node_modules/
 __pycache__/
-*.pyc
-*.tsbuildinfo
+*.py[cod]
 .pytest_cache/
 .ruff_cache/
-
-# Testing
-coverage/
 .coverage
-htmlcov/
+.cache/
+build/
+dist/
 
-# Environment
+# Local game data and test installations
+.local/
+local-storage/
+*.log
+*.sav
+*.dmp
+*.pak
+*.ucas
+*.utoc
+*.exe
+*.dll
+
+# Environment and editor files
 .env
 .env.*
 !.env.example
-
-# Local development
-.local/
-local-storage/
 *.wip
-
-# Operating system
 .DS_Store
 Thumbs.db
