@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+.venv/
+
+# Build and distribution
+build/
+dist/
+*.egg-info/
+
+# Caches
+.cache/
+__pycache__/
+*.pyc
+*.tsbuildinfo
+.pytest_cache/
+.ruff_cache/
+
+# Testing
+coverage/
+.coverage
+htmlcov/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Local development
+.local/
+local-storage/
+*.wip
+
+# Operating system
+.DS_Store
+Thumbs.db
