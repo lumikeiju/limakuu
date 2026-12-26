@@ -170,4 +170,3 @@ assert(not optedIn() and not box.checked and not consent)
 setState(7, "offer", invite, 99)
 assert(not box.enabled and not buttons["Copy code"].enabled)
 print("seedeeps lobby consent and role tests passed")
-
