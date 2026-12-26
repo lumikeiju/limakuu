@@ -219,7 +219,7 @@ dev = [
 [package.metadata.requires-dev]
 dev = [
     { name = "pytest", specifier = ">=9,<10" },
-    { name = "reuse", extras = ["charset-normalizer"], specifier = ">=6,<7" },
+    { name = "reuse", extras = ["charset-normalizer"], specifier = ">=6.3.0,<7" },
     { name = "ruff", specifier = ">=0.14,<1" },
 ]
 

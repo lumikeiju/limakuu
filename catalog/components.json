@@ -4,7 +4,9 @@
     {
       "id": "mods/seedeeps",
       "kind": "ue4ss-lua",
-      "installDirectory": "LimakuuSeedeeps"
+      "installDirectory": "LimakuuSeedeeps",
+      "packager": "scripts/package_seedeeps.py",
+      "artifact": "seedeeps.zip"
     }
   ]
 }

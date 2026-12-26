@@ -1,21 +1,21 @@
 # seedeeps
 
-**Planned** · `mods/seedeeps` · UE4SS folder `LimakuuSeedeeps`
+**In development** · UE4SS folder `LimakuuSeedeeps`
 
-seedeeps is a party DPS meter for Goobies 2. It will show each player’s current DPS, highest DPS and kill count using the game’s own values and reset rules. The solo HUD will stay unchanged.
+seedeeps shows your teammates’ kills, current DPS, and max DPS on the Goobies 2 HUD during a private two- or three-player run. Every player opts in from the lobby before exchanging stats. The game host gets a separate code for each guest.
 
-## First test
+- [Install, update, uninstall, and pair](INSTALL.md)
+- [Security review and release checks](SECURITY.md)
+- [Nexus Mods submission notes](NEXUS.md)
 
-Use the Windows retail build and UE4SS v4.0.0 as the initial test target. There is no installable script yet. Record the game build, HUD settings and loader version for each test.
+## Development
 
-1. Find the values feeding the local statistics widget. Compare them with the native display during a burst, an idle interval and a kill.
-2. In a private test with a host and two guests, compare every player's readout with what the other two machines can see. Test guest-to-guest visibility explicitly. A visible roster alone does not prove that stats replicate.
-3. Check a portal, death, revival and a second run. Verify that zero stays distinct from a missing field and that a peak between samples is preserved.
+Build the helper and manual-install package with `uv run --locked python scripts/package_seedeeps.py` from the repository root. The ZIP is written to `dist/seedeeps-manual-install.zip`. Run `just check` for repository checks. Run the component’s Lua tests from the repository root with Lua 5.4, and run the PowerShell tests with Windows PowerShell 5.1. The installer test uses the generated ZIP. The network test uses only local loopback and synthetic player numbers.
 
-Use a local HUD extension only if all three values are available to each viewer. If any are missing, record which fields and roles are affected before proposing a separate synchronization mechanism. Never substitute team totals or estimate peak DPS from periodic samples.
+To try the HUD and lobby controls without a peer, create an empty `solo-preview.txt` in the installed `LimakuuSeedeeps/Scripts` folder before launching the game. Remove it before pairing. The preview uses sample values and does not start the companion.
 
-Keep diagnostic output under the ignored `local-storage/` directory. Use synthetic names and numbers in fixtures. Keep developer probes separate from distributable scripts.
+The development probe in `dev/probe.lua` remains available for checking replication on a game update. Install it as `LimakuuSeedeepsValidation/Scripts/main.lua`, add `Scripts/seedeeps_stats.lua` beside it with the original name, and add an empty `enabled.txt` at the validation folder root. Create an empty `capture.txt` beside the probe during a run to request a capture. Keep game metadata and captures in `local-storage/`.
 
-## License
+## Verification history
 
-Copyright © Lumikeiju. Licensed under the [GNU Affero General Public License, version 3 or later](../../LICENSES/AGPL-3.0-or-later.txt).
+On Goobies 2 v1.1.1 (Steam build `27545431`), the local parser matched all 256 HUD samples in a two-player run. Remote pawn reads returned zero DPS and no kill entry. A separate two-player prototype carried nonzero stats in both directions. The current party implementation uses the locally replicated `PlayerId` to match each received row to its pawn. Verify that field from the host and both guests before advertising live three-player support. See the [release checks](SECURITY.md#release-checks).
