@@ -1,0 +1,8 @@
+{
+  "component": "mods/seedeeps",
+  "version": "0.1.0",
+  "candidateTag": "mods/seedeeps/v0.1.0-beta.2.1",
+  "sourceCommit": "dd4f199ecbda4c8b7b4747f045daad44be16dcb6",
+  "artifact": "seedeeps.zip",
+  "sha256": "8f844cef04713e47302460654744ec200ec91438c04982e31b4af5e6e5f596d5"
+}
