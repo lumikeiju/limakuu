@@ -1,16 +1,18 @@
 # skip-intro
 
-**In development** · UE4SS folder `LimakuuSkipIntro`
+`skip-intro` skips the Goobies 2 developer logo, photosensitivity warning, and intro cinematic during startup, opening the main lobby directly.
 
-skip-intro skips the Goobies 2 developer logo, photosensitivity warning, and intro cinematic during startup, opening the main lobby directly. It targets Goobies 2 v1.1.1 (Steam build `27545431`) with UE4SS v4.0.0. Live game verification is pending.
+It targets Goobies 2 v1.1.1 (Steam build `27545431`) with UE4SS v4.0.0. UE4SS folder: `LimakuuSkipIntro`.
 
 ## Install, update, or uninstall
 
-1. Close Goobies 2. After verifying the downloaded release ZIP, right-click it and open **Properties**. If Windows shows **Unblock**, select it and choose **Apply**. Extract the ZIP into a fresh folder.
-2. Run `manage-skip-intro.ps1` with PowerShell and choose **1 Install**, **2 Update**, or **3 Uninstall**. The helper finds the Steam installation or asks for the game folder.
-3. Launch the game after installation or update. Uninstall moves the mod into a backup folder under `ue4ss/skip-intro-backups`; the UE4SS loader and other mods are left untouched.
+1. Close Goobies 2.
+2. Right-click the downloaded `skip-intro.zip` and open **Properties**. If **Unblock** is at the bottom, select it and then choose **Apply**.
+3. Extract the ZIP into a fresh folder. Anywhere (like your Downloads folder) is fine.
+4. Right click `manage-skip-intro.ps1` and choose "Run with PowerShell" and choose **1 Install**, **2 Update**, or **3 Uninstall**.
+5. Launch the game after installation or update. Uninstall moves the mod into a backup folder under `ue4ss/skip-intro-backups`; the UE4SS loader and other mods are left untouched.
 
-UE4SS v4.0.0 must already be installed. Windows PowerShell 5.1 is required. A setup error is shown before the helper closes; if script policy blocks it, follow the PowerShell execution policy set by your administrator.
+Requires UE4SS v4.0.0 and PowerShell.
 
 ## Development
 
