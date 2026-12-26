@@ -12,7 +12,13 @@ Read [AGENTS.md](AGENTS.md) and the relevant component README. See [development 
 
 ## Releases
 
-Version mods individually using [Semantic Versioning](https://semver.org/). The planned manual workflow builds one component from `main`, tests the checksummed ZIP in `beta`, then promotes those exact bytes to `stable` after approval. Reserve those branches for release outputs. Release automation will follow the first packageable mod.
+Version each mod independently using [Semantic Versioning](https://semver.org/). The newest release heading in the component changelog supplies the version and release notes. The catalog identifies its packager and ZIP name.
+
+1. Merge the reviewed component and its release changelog into `main`. From `main`, Lumikeiju dispatches [Component release](.github/workflows/component-release.yml) with action `beta` and the component ID, such as `mods/seedeeps`. After checks pass, the workflow builds one ZIP and creates a GitHub prerelease with the ZIP and its SHA-256 provenance. It updates that component's files on the output-only `beta` branch.
+2. Test the ZIP from the prerelease, including the component's live checks. To publish, Lumikeiju dispatches the workflow from `main` with action `stable`, selects the same component, enters the exact beta tag, and checks the confirmation box.
+3. The workflow verifies the published candidate, source commit, and checksum against the beta feed. It publishes those exact ZIP bytes to the output-only `stable` branch and a component-specific GitHub Release. Existing releases and sibling feed paths are preserved.
+
+Configure the GitHub environments `beta` and `stable` for `main` dispatches. Branch and tag rules need to allow the release workflow's GitHub token to create release outputs. Beta tags use `<component>/v<version>-beta.<run>.<attempt>`, and stable tags use `<component>/v<version>`. The workflow only publishes to GitHub. See the component's Nexus notes for separate submission requirements.
 
 ## Reporting issues
 

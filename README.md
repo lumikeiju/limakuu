@@ -4,9 +4,9 @@ Independent mods and utilities for [Goobies 2](https://store.steampowered.com/ap
 
 | Component | Purpose | Status |
 | --- | --- | --- |
-| [seedeeps](mods/seedeeps/README.md) | Show each party member's current DPS, highest DPS and kill count | Investigating multiplayer data availability |
+| [seedeeps](mods/seedeeps/README.md) | Show opted-in teammates’ current DPS, max DPS, and kills | In development |
 
-There are no installable mods yet. Each mod will ship separately with its own version, changelog and installation instructions.
+No mod releases are available yet. Each mod will ship separately with its own version, changelog and installation instructions.
 
 ## Development
 
