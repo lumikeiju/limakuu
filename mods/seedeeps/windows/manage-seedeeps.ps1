@@ -4,8 +4,7 @@ param([switch]$Offline)
 
 $ErrorActionPreference = 'Stop'
 $payload = Join-Path $PSScriptRoot 'LimakuuSeedeeps'
-. (Join-Path $PSScriptRoot 'seedeeps-paths.ps1')
-. (Join-Path $payload 'Companion/seedeeps-dependency.ps1')
+$importOnly = $MyInvocation.InvocationName -eq '.'
 
 function Assert-SeedeepsDirectory([string]$Path) {
     $item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
@@ -133,7 +132,7 @@ function Set-SeedeepsInstallation(
                     throw 'An incomplete or older UE4SS installation is present. Repair it before continuing.'
                 }
                 [IO.Directory]::CreateDirectory($loaderStage) | Out-Null
-                $loaderFiles = @(Stage-SeedeepsLoader $loaderStage $LocalLoader ([bool]$AllowDownloads))
+                $loaderFiles = @(Initialize-SeedeepsLoader $loaderStage $LocalLoader ([bool]$AllowDownloads))
             }
             Install-SeedeepsForwarder $modStage $target $Dependency ([bool]$AllowDownloads)
         }
@@ -175,8 +174,16 @@ function Set-SeedeepsInstallation(
     }
 }
 
-if ($MyInvocation.InvocationName -eq '.') { return }
 try {
+    foreach ($helper in @((Join-Path $PSScriptRoot 'seedeeps-paths.ps1'),
+            (Join-Path $payload 'Companion/seedeeps-dependency.ps1'))) {
+        if (!(Test-Path -LiteralPath $helper -PathType Leaf)) {
+            throw "Missing $helper. Extract the entire seedeeps ZIP and run setup from that folder."
+        }
+        . $helper
+    }
+    if ($importOnly) { return }
+
     $win64 = Find-GoobiesWin64
     if (!$win64) { return }
     do {
@@ -194,6 +201,8 @@ try {
         } catch { Write-Host $_.Exception.Message }
     } while ($choice -ne 'q')
 } catch {
-    Write-Host $_.Exception.Message
-    Read-Host 'Press Enter to close' | Out-Null
+    if ($importOnly) { throw }
+    Write-Host "seedeeps setup failed: $($_.Exception.Message)"
+    try { Read-Host 'Press Enter to close' | Out-Null }
+    finally { exit 1 }
 }

@@ -4,11 +4,11 @@ seedeeps displays your teammates’ kills, current DPS, and max DPS in the HUD d
 
 ## Install or update
 
-1. Close Goobies 2 and extract the seedeeps ZIP.
+1. Close Goobies 2. After verifying the downloaded release ZIP, right-click it and open **Properties**. If Windows shows **Unblock**, select it and choose **Apply**. Extract the ZIP into a fresh folder.
 2. Right-click `manage-seedeeps.ps1`, choose **Run with PowerShell**, and select **1 Install** or **2 Update**. The helper finds the Steam installation or asks you for the game folder. It downloads and verifies missing UE4SS v4.0.0 and Magic Wormhole 0.8.1 Windows x64 files from their official GitHub releases. It reuses an existing UE4SS installation and a verified Magic Wormhole binary where available. [UE4SS release](https://github.com/UE4SS-RE/RE-UE4SS/releases/tag/v4.0.0) · [Magic Wormhole release](https://github.com/magic-wormhole/magic-wormhole.rs/releases/tag/0.8.1)
 3. Launch Goobies 2. If you have an old development probe, move its folder out of `ue4ss/Mods` first. Windows Script Host and Windows PowerShell 5.1 are required.
 
-If Windows marks the downloaded seedeeps scripts as blocked, review the ZIP and its source before unblocking the trusted download and extracting it again. Follow any PowerShell policy set by your administrator. [Microsoft PowerShell execution policies](https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_execution_policies)
+To verify a GitHub release ZIP, compare its SHA-256 with the `sha256` field in the release’s `provenance.json`. A setup error returns you to the menu or waits for Enter before exiting. If Windows rejects the script before setup starts, open Windows PowerShell in the extracted folder and run `.\manage-seedeeps.ps1` to see the error. If PowerShell says the script is unsigned, check that you unblocked the original ZIP and extracted it into a fresh folder. If the error persists, follow your administrator’s script policy. [Microsoft PowerShell execution policies](https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_execution_policies)
 
 For offline setup, put the official `UE4SS_v4.0.0.zip` and `magic-wormhole-cli-x86_64-pc-windows-gnu.tgz` beside the helper and run `./manage-seedeeps.ps1 -Offline` from PowerShell. For a manual install with UE4SS already set up, copy `LimakuuSeedeeps` into `swords/Binaries/Win64/ue4ss/Mods` and put the official, extracted `wormhole-rs.exe` in its `Companion` folder.
 
