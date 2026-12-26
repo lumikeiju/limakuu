@@ -5,6 +5,7 @@ Independent mods and utilities for [Goobies 2](https://store.steampowered.com/ap
 | Component | Purpose | Status |
 | --- | --- | --- |
 | [seedeeps](mods/seedeeps/README.md) | Show opted-in teammates’ current DPS, max DPS, and kills | In development |
+| [skip-intro](mods/skip-intro/README.md) | Skip startup logos, photosensitivity warning, and intro cinematic | In development |
 
 No mod releases are available yet. Each mod will ship separately with its own version, changelog and installation instructions.
 
@@ -29,4 +30,4 @@ The [component catalog](catalog/components.json) maps each ID to its directory a
 
 ## License
 
-Copyright © Lumikeiju. The shared tools and [seedeeps](mods/seedeeps/README.md) are licensed under the [GNU Affero General Public License, version 3 or later](LICENSES/AGPL-3.0-or-later.txt). See [REUSE.toml](REUSE.toml) for file coverage.
+Copyright © Lumikeiju. The shared tools and mods are licensed under the [GNU Affero General Public License, version 3 or later](LICENSES/AGPL-3.0-or-later.txt). See [REUSE.toml](REUSE.toml) for file coverage.

@@ -7,6 +7,13 @@
       "installDirectory": "LimakuuSeedeeps",
       "packager": "scripts/package_seedeeps.py",
       "artifact": "seedeeps.zip"
+    },
+    {
+      "id": "mods/skip-intro",
+      "kind": "ue4ss-lua",
+      "installDirectory": "LimakuuSkipIntro",
+      "packager": "scripts/package_skip_intro.py",
+      "artifact": "skip-intro.zip"
     }
   ]
 }

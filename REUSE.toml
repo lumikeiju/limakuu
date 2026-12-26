@@ -15,3 +15,8 @@ SPDX-License-Identifier = "AGPL-3.0-or-later"
 path = "mods/seedeeps/**"
 SPDX-FileCopyrightText = "Lumikeiju"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+[[annotations]]
+path = "mods/skip-intro/**"
+SPDX-FileCopyrightText = "Lumikeiju"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
