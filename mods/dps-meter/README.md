@@ -22,6 +22,6 @@ The helper installs missing UE4SS and Magic Wormhole dependencies. See the [inst
 
 ## Development
 
-Build `dist/dps-meter-manual-install.zip` with `uv run --locked python scripts/package_dps_meter.py`. See the [release checks](SECURITY.md#release-checks) for component tests and solo preview, and the [Nexus Mods disclosure](NEXUS.md) for data sharing details.
+Build `dist/dps-meter-manual-install.zip` with `uv run --locked python scripts/package_dps_meter.py`. On Windows, run the command from an x64 Visual Studio developer shell with the C++ build tools. On Linux, install `x86_64-w64-mingw32-gcc`. The packager compiles and includes the launcher and its C source. See the [release checks](SECURITY.md#release-checks) for component tests and solo preview, and the [Nexus Mods disclosure](NEXUS.md) for data sharing details.
 
 Copyright © Lumikeiju. The included Lua, PowerShell, and launcher source is licensed under AGPL-3.0-or-later. See `LimakuuDpsMeter/LICENSE.txt`.

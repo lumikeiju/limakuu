@@ -117,15 +117,8 @@ local function isLobbyScreen(menu)
 end
 
 local function startCompanion(scripts)
-    local path = scripts .. "../Companion/start-companion.vbs"
-    if path:find('[%%!"\r\n]') then return end
-    local launcher = io.open(path, "r")
-    if not launcher then return end
-    launcher:close()
-    path = path:gsub("/", "\\")
-    ExecuteAsync(function()
-        os.execute('start "" /b "%SystemRoot%\\System32\\wscript.exe" //B //Nologo "' .. path .. '"')
-    end)
+    local launch = package.loadlib(scripts .. "../Companion/dps-meter-launcher.dll", "launch_companion")
+    if launch then ExecuteAsync(function() launch() end) end
 end
 
 local function makePanel(menu, preview)

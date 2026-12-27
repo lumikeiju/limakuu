@@ -18,7 +18,7 @@ function Copy-DpsMeterPayload([string]$Source, [string]$Destination) {
     $entries = ConvertFrom-Json -InputObject (Get-Content -LiteralPath $manifest -Raw)
     if (!$entries.Count) { throw 'The package manifest is empty.' }
     foreach ($entry in $entries) {
-        if ($entry.path -cnotmatch '\A(?:enabled\.txt|LICENSE\.txt|Scripts/[a-z0-9_]+\.lua|Companion/[a-z0-9-]+\.(?:ps1|vbs))\z' -or
+        if ($entry.path -cnotmatch '\A(?:enabled\.txt|LICENSE\.txt|Scripts/[a-z0-9_]+\.lua|Companion/(?:[a-z0-9-]+\.ps1|dps-meter-launcher\.dll))\z' -or
             $entry.sha256 -cnotmatch '\A[a-f0-9]{64}\z') { throw 'Invalid package manifest entry.' }
         $from = Join-Path $Source $entry.path
         Assert-DpsMeterDirectory (Split-Path -Parent $from)
@@ -35,7 +35,7 @@ function Copy-DpsMeterPayload([string]$Source, [string]$Destination) {
     }
     if (!(Test-Path -LiteralPath (Join-Path $Destination 'enabled.txt') -PathType Leaf) -or
         !(Test-Path -LiteralPath (Join-Path $Destination 'Scripts/main.lua') -PathType Leaf) -or
-        !(Test-Path -LiteralPath (Join-Path $Destination 'Companion/start-companion.vbs') -PathType Leaf)) {
+        !(Test-Path -LiteralPath (Join-Path $Destination 'Companion/dps-meter-launcher.dll') -PathType Leaf)) {
         throw 'The dps-meter package is incomplete.'
     }
 }

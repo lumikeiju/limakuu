@@ -6,7 +6,7 @@ DPS Meter displays your teammates’ kills, current DPS, and max DPS in the HUD 
 
 1. Close Goobies 2. After verifying the downloaded release ZIP, right-click it and open **Properties**. If Windows shows **Unblock**, select it and choose **Apply**. Extract the ZIP into a fresh folder.
 2. Right-click `manage-dps-meter.ps1`, choose **Run with PowerShell**, and select **1 Install** or **2 Update**. The helper finds the Steam installation or asks you for the game folder. It downloads and verifies missing UE4SS v4.0.0 and Magic Wormhole 0.8.1 Windows x64 files from their official GitHub releases. It reuses an existing UE4SS installation and a verified Magic Wormhole binary where available. [UE4SS release](https://github.com/UE4SS-RE/RE-UE4SS/releases/tag/v4.0.0) · [Magic Wormhole release](https://github.com/magic-wormhole/magic-wormhole.rs/releases/tag/0.8.1)
-3. Launch Goobies 2. If you have an old development probe, move its folder out of `ue4ss/Mods` first. Windows Script Host and Windows PowerShell 5.1 are required.
+3. Launch Goobies 2. If you have an old development probe, move its folder out of `ue4ss/Mods` first. The bundled launcher starts the companion with Windows PowerShell 5.1 in the background, without opening a console.
 
 If you installed a seedeeps beta, choose **2 Update**. The helper backs up `LimakuuSeedeeps` outside `Mods` and installs `LimakuuDpsMeter` in its place. For a manual upgrade, move `LimakuuSeedeeps` out of `Mods` before copying in the new folder.
 

@@ -31,9 +31,6 @@ local function slot()
 end
 
 function io.open(path, mode)
-    if path == "../Companion/start-companion.vbs" and mode == "r" then
-        return { close = function() end }
-    end
     if path == "pair-state.txt" and mode == "r" then
         return state and { read = function() return state end, close = function() end }
     end
@@ -45,11 +42,12 @@ function io.open(path, mode)
 end
 
 function ExecuteAsync(callback) callback() end
-function os.execute(command)
-    assert(command:find('wscript.exe" //B //Nologo', 1, true))
-    assert(command:find('Companion\\start-companion.vbs', 1, true))
-    launches = launches + 1
+function package.loadlib(path, entry)
+    assert(path == "../Companion/dps-meter-launcher.dll" and entry == "launch_companion")
+    return function() launches = launches + 1 end
 end
+
+function os.execute() error("Starting the companion must not invoke a command shell") end
 
 os.rename = function(source, target)
     assert(source == "pair-action.txt.next" and target == "pair-action.txt")
