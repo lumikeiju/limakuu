@@ -2,6 +2,20 @@
 
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · [Semantic Versioning](https://semver.org/) · [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [v0.3.0] (2026-12-26)
+
+### Added
+
+- Added a right-side stats panel for when teammate health bars were unavailable.
+- Added diagnostics for stalled or ended sharing.
+
+### Changed
+
+- Fixed HUD refresh crashes and incorrect teammate names. Removed duplicate names below a single health bar.
+- Preserved pairing during run startup and began sampling before the HUD loaded.
+- Paused and resumed sharing through brief interruptions, cleared stale readings, and reported timeouts.
+- Stopped the Windows companion from flashing a command window.
+
 ## [v0.2.0] (2026-12-26)
 
 ### Added
