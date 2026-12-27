@@ -6,31 +6,31 @@
 
 ### Added
 
-- Added banner image
+- Added a banner image.
 
 ### Changed
 
-- Renamed seedeeps to DPS Meter. The updater backs up the earlier beta and installs the renamed mod in its place.
-- Use Goobies 2’s native button and text styles for the pairing panel.
-- Keep the sharing selection on the lobby screen and hide the pairing controls in submenus.
-- Clear old pairing status and invite codes when sharing is turned back on.
-- Streamlined the README around installation and pairing, with verification and data-sharing details in the supporting docs.
+- Renamed seedeeps to DPS Meter and updated the installer to back up and replace earlier betas.
+- Cleared stale pairing status and invite codes when players re-enabled sharing.
+- Preserved the sharing selection in the lobby and hid pairing controls in submenus.
+- Adopted Goobies 2’s native button and text styles for pairing.
+- Simplified the installation and pairing instructions and moved verification and data-sharing details to the supporting docs.
 
 ## [v0.1.1] (2026-12-26)
 
 ### Changed
 
 - Fixed UE4SS setup on clean installations.
-- The installer now shows startup errors and waits for Enter before closing. The installation guide explains how to unblock the downloaded ZIP before extraction.
+- Kept startup errors visible until players pressed Enter and documented how to unblock the ZIP before extraction.
 
 ## [v0.1.0] (2026-12-26)
 
 ### Added
 
-- Initial release
+- Released the first seedeeps beta.
 
 ## [v0.0.1] (2026-12-25)
 
 ### Changed
 
-- Initialized project
+- Initialized the project.

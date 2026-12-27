@@ -6,16 +6,16 @@
 
 ### Added
 
-- Added the banner image
+- Added a banner image.
 
 ## [v0.1.1] (2026-12-26)
 
 ### Changed
 
-- Updated documentation
+- Clarified installation, updates, uninstallation, and prerequisites.
 
 ## [v0.1.0] (2026-12-26)
 
 ### Added
 
-- Initial release
+- Released Skip Intro, which skipped the developer logo, photosensitivity warning, and intro cinematic.
