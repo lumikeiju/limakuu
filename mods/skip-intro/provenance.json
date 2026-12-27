@@ -1,8 +1,8 @@
 {
   "component": "mods/skip-intro",
-  "version": "0.1.1",
-  "candidateTag": "mods/skip-intro/v0.1.1-beta.5.1",
-  "sourceCommit": "bf540b4d4b2d790d10d9df40d16f3a794a8c2882",
+  "version": "0.1.2",
+  "candidateTag": "mods/skip-intro/v0.1.2-beta.8.1",
+  "sourceCommit": "c7e94c981d8a6207817e0cb9d68de22d893aed3a",
   "artifact": "skip-intro.zip",
-  "sha256": "3907993d3ad2d1cb74706106cdb48df8bbc23e5cd692eeda6d58972cfb47c200"
+  "sha256": "19bcde86b6b331bcd2b94fd429a56bf869d0a4631a26589f7869e2ce95a7caaa"
 }
