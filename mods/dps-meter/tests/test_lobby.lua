@@ -5,6 +5,7 @@ local draft
 local consent
 local hosting = true
 local inLobby = true
+local menuVisible = true
 local timer
 local entry
 local status
@@ -58,7 +59,8 @@ os.remove = function(path)
     if path == "pair-consent.txt" then consent = nil end
     return true
 end
-os.time = function() return 100 end
+local now = 100
+os.time = function() return now end
 function FText(value) return value end
 function LoopInGameThreadWithDelay(_, callback) timer = callback end
 
@@ -156,7 +158,7 @@ end
 local menu = widget({
     NumPlayers = 2,
     GetAddress = function() return 1 end,
-    IsVisible = function() return true end,
+    IsVisible = function() return menuVisible end,
     IsInViewport = function() return inLobby end,
     WidgetTree = widget({}),
     WBP_Button_Play = widget({ WBP_Text = nativeText(), Background_Button = widget({}), ButtonColor = onColor }),
@@ -228,6 +230,13 @@ click("Copy code")
 assert(request == token .. " 100002 copy -\n")
 setState(3, "pending")
 assert(entry.value == "" and buttons["Cancel / disconnect"].enabled)
+state = nil
+timer()
+assert(not optedIn() and box.checked and consent == token .. " 3 host\n")
+now = 101
+setState(3, "pending")
+assert(optedIn() and box.checked)
+now = 100
 
 box.checked = false
 timer()
@@ -248,15 +257,41 @@ entry.value = invite
 click("Join")
 assert(request == token .. " 100004 join " .. invite .. "\n" and entry.value == "")
 setState(6, "pending")
+setState(7, "paused")
+assert(optedIn() and consent == token .. " 3 guest\n" and box.checked)
+assert(buttons["Cancel / disconnect"].enabled and not buttons.Join.enabled)
+assert(optedIn(3, false, true))
+menu.NumPlayers = 1
+timer()
+assert(optedIn() and consent == token .. " 3 guest\n" and box.checked and panelVisibility == 2)
+menuVisible = false
+menu.NumPlayers = 1
+timer()
+assert(optedIn() and consent == token .. " 3 guest\n")
 inLobby = false
 timer()
-assert(optedIn(3, false) and consent)
+assert(optedIn(3, false, true) and consent)
 inLobby = true
+menuVisible = true
+menu.NumPlayers = 3
+now = 102
 timer()
 box = buttons["Share co-op stats: OFF"]
 assert(not optedIn() and not box.checked and not consent)
+now = 100
 setState(7, "offer", invite, 99)
 assert(not box.enabled and not buttons["Copy code"].enabled)
+setState(8, "idle")
+box.checked = true
+timer()
+assert(optedIn())
+state = nil
+timer()
+assert(not optedIn() and box.checked and consent)
+now = 102
+timer()
+assert(not optedIn() and not box.checked and not consent)
+now = 100
 
 local previewOptedIn = dofile("mods/dps-meter/Scripts/dps_meter_lobby.lua").start("", "", true)
 timer()

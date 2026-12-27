@@ -13,6 +13,8 @@ local messages = {
     pasted = "Code pasted. Choose Join.",
     joining = "Connecting to your teammate...",
     pending = "Paired. Stats wait for everyone to opt in and start the run.",
+    sampled = "Local stats ready. Waiting for teammates' game updates.",
+    paused = "Paired. Waiting for game updates to resume.",
     connected = "Sharing with the paired team.",
     cancelled = "Pairing ended.",
     disconnected = "Teammate disconnected.",
@@ -20,13 +22,22 @@ local messages = {
     failed = "Pairing failed. Check the code and try again.",
     clipboard = "The clipboard has no valid pairing code.",
 }
+local failureMessages = {
+    ["roster-mismatch"] = "Players see different co-op rosters. Rejoin the lobby and pair again.",
+    ["roster-changed"] = "The co-op roster changed. Pair again.",
+    ["local-sample-timeout"] = "This game stopped providing stats. Pair again.",
+    ["peer-sample-timeout"] = "A teammate stopped providing stats. Pair again.",
+    ["peer-start-timeout"] = "A paired teammate did not start sending stats. Pair again.",
+    ["link-disconnected"] = "The pairing connection closed. Pair again.",
+}
 
 local function isOffering(status)
     return status == "offer" or status == "copied" or status == "copyfailed"
 end
 
 local function isPairing(status)
-    return isOffering(status) or status == "creating" or status == "joining" or status == "pending" or status == "connected"
+    return isOffering(status) or status == "creating" or status == "joining" or
+        status == "pending" or status == "sampled" or status == "paused" or status == "connected"
 end
 
 local function pairingEnded(status)
@@ -88,15 +99,15 @@ local function actionButton(factory, menu, tree, template, label, width, color)
     return overlay, button, visual
 end
 
-local function readState(path)
+local function readState(path, now)
     local file = io.open(path, "r")
     if not file then return end
     local line = file:read(224)
     file:close()
     local token, expiry, revision, status, code =
         (line or ""):match("^([a-f0-9]+) (%d+) (%d+) ([a-z]+) ([a-z0-9.-]+)\n$")
-    if token and #token == 32 and tonumber(expiry) >= os.time() and messages[status] then
-        return token, revision, status, code == "-" and "" or code
+    if token and #token == 32 and tonumber(expiry) >= now and messages[status] then
+        return { token = token, revision = revision, status = status, detail = code == "-" and "" or code }
     end
 end
 
@@ -109,7 +120,6 @@ local function findMenu()
 end
 
 local function isLobbyScreen(menu)
-    if not menu:IsVisible() or not menu.CanvasPanel_Main:IsVisible() then return false end
     local active = menu.CurrentActiveSlot
     if not valid(active) or not active:IsVisible() then return true end
     local name = active:GetFName():ToString()
@@ -199,14 +209,18 @@ function lobby.start(scripts, bridge, preview)
     local actionPath = bridge .. "pair-action.txt"
     local consentPath = bridge .. "pair-consent.txt"
     local actionDraft = actionPath .. ".next"
-    local view, owner, enrollment, played, lastError
+    local view, owner, enrollment, lastGameplayUpdate, lastError, loggedRevision, loggedToken
+    local missingStateSince
     local sequence = os.time() * 1000
     local nextLaunch = 0
-    local demo = { revision = 0, status = "idle", code = "" }
+    local demo = { token = "preview", revision = 0, status = "idle", detail = "" }
     local demoCode = "2.38472.123-demo-dps-meter-preview.00000000000000000000000000000000"
 
-    local function revoke()
-        enrollment, played = nil, nil
+    local function revoke(reason)
+        if enrollment and not preview then
+            print("[LimakuuDpsMeter] Sharing stopped: " .. reason .. "\n")
+        end
+        enrollment, lastGameplayUpdate, missingStateSince = nil, nil, nil
         if view and valid(view.consent) then view.consent:SetIsChecked(false) end
         if not preview then os.remove(consentPath) end
     end
@@ -223,7 +237,7 @@ function lobby.start(scripts, bridge, preview)
         end
         if preview then
             local states = { create = "offer", copy = "copied", paste = "pasted", join = "connected", cancel = "cancelled" }
-            demo.status, demo.code = states[action], demoCode
+            demo.status, demo.detail = states[action], demoCode
             demo.revision = demo.revision + 1
             return
         end
@@ -240,12 +254,16 @@ function lobby.start(scripts, bridge, preview)
         if action == "join" then view.code:SetText(FText("")) end
     end
 
-    local function update(token, revision, status, secret, role)
+    local function updateControls(state, role)
+        local token = state and state.token
+        local revision = state and state.revision
         if token == view.token and revision == view.revision and role == view.role and
             view.enrollment == enrollment then return end
         view.token, view.revision, view.role, view.enrollment = token, revision, role, enrollment
+        local status = state and state.status
+        local detail = state and state.detail
         if enrollment and (revision == enrollment.startRevision or pairingEnded(status)) then
-            status, secret = "idle", ""
+            status, detail = "idle", ""
         end
         local offering = isOffering(status)
         local busy = isPairing(status)
@@ -253,6 +271,7 @@ function lobby.start(scripts, bridge, preview)
         local message = token and "Select to share co-op stats." or waiting
         if enrollment then
             message = messages[status] or waiting
+            if status == "failed" then message = failureMessages[detail] or message end
             if status == "idle" and role == "guest" then message = "Enter the code sent by your host." end
         end
         view.status:SetText(FText(wrapStatus(message)))
@@ -265,11 +284,11 @@ function lobby.start(scripts, bridge, preview)
         view.buttons.cancel:SetIsEnabled(not not (enrollment and busy))
         view.code:SetIsReadOnly(not idle or (role == "host" and not preview))
         if enrollment and (offering or status == "pasted") then
-            view.code:SetText(FText(secret))
-        elseif view.showedCode or not enrollment or busy then
+            view.code:SetText(FText(detail))
+        elseif view.showingOffer or not enrollment or busy then
             view.code:SetText(FText(""))
         end
-        view.showedCode = enrollment and offering
+        view.showingOffer = enrollment and offering
     end
 
     local function beat()
@@ -294,34 +313,77 @@ function lobby.start(scripts, bridge, preview)
         background.WBP_Outline_Border:SetRenderOpacity(1)
     end
 
+    local function logCompanionState(state)
+        if not state or (state.token == loggedToken and state.revision == loggedRevision) then return end
+        loggedToken, loggedRevision = state.token, state.revision
+        if state.status == "sampled" then
+            print("[LimakuuDpsMeter] Companion accepted the local sample, waiting for teammates\n")
+        elseif state.status == "failed" then
+            local detail = state.detail
+            local reason = failureMessages[detail] or detail:match("^room%-%d+$") or
+                detail:match("^pairing%-%d+$") or "unknown"
+            print("[LimakuuDpsMeter] Sharing failed: " .. reason .. "\n")
+        end
+    end
+
+    local function updateEnrollment(state, now)
+        if not enrollment then return true end
+        if not state then
+            if view and view.visible and valid(view.consent) and not view.consent:IsChecked() then
+                revoke("sharing was turned off")
+                return true
+            end
+            -- Allow a missed companion update without treating it as an opt-out.
+            missingStateSince = missingStateSince or now
+            if now - missingStateSince < 2 then return false end
+            revoke("companion state expired")
+        elseif enrollment.token ~= state.token then
+            revoke("companion state expired or changed")
+        elseif enrollment.pairing and pairingEnded(state.status) then
+            revoke(state.detail == "consent-ended" and "companion lost the consent heartbeat" or "companion ended pairing")
+        elseif state.revision ~= enrollment.startRevision and isPairing(state.status) then
+            enrollment.pairing = true
+        end
+        missingStateSince = nil
+        return true
+    end
+
     local function tick()
-        local menu = findMenu()
-        local token, revision, status, secret = readState(statePath)
         local now = os.time()
-        if preview then
-            token, revision, status, secret = "preview", demo.revision, demo.status, demo.code
-        elseif not token and now >= nextLaunch then
+        local state = preview and demo or readState(statePath, now)
+        if not state and now >= nextLaunch then
             nextLaunch = now + 15
             startCompanion(scripts)
         end
-        if enrollment then
-            if enrollment.token ~= token or (enrollment.pairing and pairingEnded(status)) then
-                revoke()
-            elseif revision ~= enrollment.startRevision and isPairing(status) then
-                enrollment.pairing = true
+        logCompanionState(state)
+        if not updateEnrollment(state, now) then return end
+
+        if lastGameplayUpdate and now - lastGameplayUpdate < 2 then
+            -- A lobby widget can still be visible while the gameplay pawn is active.
+            if view and view.visible and valid(view.panel) then
+                view.panel:SetVisibility(2)
+                view.visible = false
             end
+            beat()
+            return
         end
+        local menu = findMenu()
         local address = menu and menu:GetAddress()
         if address ~= owner or (view and not valid(view.panel)) then
             if view and valid(view.panel) then view.panel:RemoveFromParent() end
             view, owner = nil, nil
         end
-        if not menu then beat(); return end
+        if not menu or not menu:IsVisible() or not menu.CanvasPanel_Main:IsVisible() then
+            beat()
+            return
+        end
 
         local count = preview and 2 or menu.NumPlayers
         local controller = not preview and menu:GetOwningPlayer()
         local role = preview and "host" or (valid(controller) and (controller:HasAuthority() and "host" or "guest"))
-        if enrollment and (count ~= enrollment.count or role ~= enrollment.role) then revoke() end
+        if enrollment and role and (count ~= enrollment.count or role ~= enrollment.role) then
+            revoke("lobby party size or role changed")
+        end
         if (count ~= 2 and count ~= 3) or not role or not isLobbyScreen(menu) then
             if view and view.visible then
                 view.panel:SetVisibility(1) -- Collapsed
@@ -330,7 +392,7 @@ function lobby.start(scripts, bridge, preview)
             beat()
             return
         end
-        if played then revoke() end
+        if lastGameplayUpdate then revoke("returned to the lobby") end
         if not view then
             view, owner = makePanel(menu, preview), address
             view.consent:SetIsChecked(enrollment ~= nil)
@@ -340,18 +402,18 @@ function lobby.start(scripts, bridge, preview)
             view.visible = true
         end
 
-        local enabled = token and view.consent:IsChecked()
+        local enabled = state and view.consent:IsChecked()
         if enabled and not enrollment then
             -- Ignore the last published state until this opt-in receives a fresh update.
-            enrollment = { token = token, count = count, role = role, startRevision = revision }
+            enrollment = { token = state.token, count = count, role = role, startRevision = state.revision }
             beat()
-            if role == "host" and not preview then send("create", token, count) end
+            if role == "host" and not preview then send("create", state.token, count) end
         elseif not enabled and enrollment then
             send("cancel", enrollment.token, enrollment.count)
-            revoke()
+            revoke("sharing was turned off")
         end
         beat()
-        update(token, revision, status, secret, role)
+        updateControls(state, role)
         refreshButton("consent", view.consent, view.consentVisual, enrollment ~= nil)
         for _, item in ipairs(actions) do
             local button = view.buttons[item[1]]
@@ -359,8 +421,8 @@ function lobby.start(scripts, bridge, preview)
             if button:IsChecked() then
                 button:SetIsChecked(false)
                 if enrollment and button:GetIsEnabled() then
-                    send(item[1], token, count)
-                    if item[1] == "cancel" and not preview then revoke() end
+                    send(item[1], enrollment.token, count)
+                    if item[1] == "cancel" and not preview then revoke("pairing was cancelled") end
                     break
                 end
             end
@@ -370,21 +432,24 @@ function lobby.start(scripts, bridge, preview)
     LoopInGameThreadWithDelay(200, function()
         local ok, message = pcall(tick)
         if not ok then
-            revoke()
+            revoke("lobby update failed")
             if message ~= lastError then
                 print("[LimakuuDpsMeter] Could not update lobby controls: " .. tostring(message) .. "\n")
                 lastError = message
             end
         end
     end)
-    return function(count, hosting)
-        if not enrollment then return false end
+    return function(count, hosting, hasGameplayPawn)
+        if not enrollment or missingStateSince then return false end
         if count then
             local role = hosting and "host" or "guest"
-            if count ~= enrollment.count or role ~= enrollment.role then revoke(); return false end
-            played = true
+            if count ~= enrollment.count or role ~= enrollment.role then
+                revoke("gameplay party size or role changed")
+                return false
+            end
+            if hasGameplayPawn then lastGameplayUpdate = os.time() end
         end
-        return true
+        return true, enrollment.role == "host"
     end
 end
 
