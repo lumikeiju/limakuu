@@ -1,6 +1,6 @@
 # DPS Meter for Goobies 2
 
-DPS Meter displays your teammates’ kills, current DPS, and max DPS in the HUD during a private two- or three-player run. This build targets Goobies 2 v1.1.1 on Windows x64 (Steam build `27545431`). Three-player sharing has passed offline tests. Live verification of this build is pending.
+DPS Meter displays your teammates’ kills, current DPS, and max DPS in the HUD during a private two- or three-player run. It targets Goobies 2 v1.1.1 on Windows x64 (Steam build `27545431`).
 
 ## Install or update
 

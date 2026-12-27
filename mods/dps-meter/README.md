@@ -2,7 +2,7 @@
 
 ![DPS Meter banner with three blobs playing around glowing green bars](assets/dps-meter-header.png)
 
-DPS Meter shows teammates’ current DPS, max DPS, and kills during private two- or three-player co-op. Three-player sharing has passed offline tests. Live verification is pending.
+DPS Meter shows teammates’ current DPS, max DPS, and kills during private two- or three-player co-op.
 
 It targets Goobies 2 v1.1.1 (Steam build `27545431`) on Windows x64 with UE4SS v4.0.0. The UE4SS folder is `LimakuuDpsMeter`.
 
