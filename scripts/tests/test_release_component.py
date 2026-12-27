@@ -50,9 +50,9 @@ def test_promotes_exact_bytes_and_preserves_sibling(
     tmp_path, local_repository, monkeypatch
 ):
     source = release.run("git", "rev-parse", "HEAD")
-    component = {"id": "mods/seedeeps", "artifact": "seedeeps.zip"}
+    component = {"id": "mods/dps-meter", "artifact": "dps-meter.zip"}
     sibling = {"id": "mods/sibling", "artifact": "sibling.zip"}
-    candidate = "mods/seedeeps/v0.1.0-beta.1.1"
+    candidate = "mods/dps-meter/v0.1.0-beta.1.1"
     beta = tmp_path / "beta-asset"
     beta.mkdir()
 
@@ -76,7 +76,7 @@ def test_promotes_exact_bytes_and_preserves_sibling(
     release.publish_feed(
         "stable", "mods/sibling/v0.1.0", sibling, beta, expected, tmp_path
     )
-    stable = "mods/seedeeps/v0.1.0"
+    stable = "mods/dps-meter/v0.1.0"
     release.publish_feed("stable", stable, component, downloaded, expected, tmp_path)
     release.publish_feed("stable", stable, component, downloaded, expected, tmp_path)
 
@@ -86,8 +86,8 @@ def test_promotes_exact_bytes_and_preserves_sibling(
         )
 
     assert (
-        stable_bytes("mods/seedeeps/seedeeps.zip")
-        == (beta / "seedeeps.zip").read_bytes()
+        stable_bytes("mods/dps-meter/dps-meter.zip")
+        == (beta / "dps-meter.zip").read_bytes()
     )
     assert stable_bytes("mods/sibling/sibling.zip") == b"sibling content"
 
@@ -108,7 +108,7 @@ def test_uses_newest_component_changelog_entry():
 
 
 def test_stable_requires_maintainer_dispatch_and_confirmation(monkeypatch):
-    monkeypatch.setattr(sys, "argv", ["release", "stable", "mods/seedeeps"])
+    monkeypatch.setattr(sys, "argv", ["release", "stable", "mods/dps-meter"])
     monkeypatch.setenv("GITHUB_REPOSITORY", release.REPOSITORY)
     monkeypatch.setenv("GITHUB_REF", "refs/heads/main")
     monkeypatch.setenv("GITHUB_ACTOR", "lumikeiju")

@@ -24,6 +24,7 @@ def test_package_contains_component_files(tmp_path):
     with ZipFile(output) as archive:
         assert set(archive.namelist()) == {
             "README.md",
+            "assets/skip-intro-header.png",
             "manage-skip-intro.ps1",
             "skip-intro-paths.ps1",
             "skip-intro-package.json",

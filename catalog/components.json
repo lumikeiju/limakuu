@@ -2,11 +2,11 @@
   "schemaVersion": 1,
   "components": [
     {
-      "id": "mods/seedeeps",
+      "id": "mods/dps-meter",
       "kind": "ue4ss-lua",
-      "installDirectory": "LimakuuSeedeeps",
-      "packager": "scripts/package_seedeeps.py",
-      "artifact": "seedeeps.zip"
+      "installDirectory": "LimakuuDpsMeter",
+      "packager": "scripts/package_dps_meter.py",
+      "artifact": "dps-meter.zip"
     },
     {
       "id": "mods/skip-intro",

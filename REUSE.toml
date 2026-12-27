@@ -12,7 +12,7 @@ SPDX-FileCopyrightText = "Lumikeiju"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 
 [[annotations]]
-path = "mods/seedeeps/**"
+path = "mods/dps-meter/**"
 SPDX-FileCopyrightText = "Lumikeiju"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 
