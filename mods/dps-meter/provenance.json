@@ -1,0 +1,8 @@
+{
+  "component": "mods/dps-meter",
+  "version": "0.2.0",
+  "candidateTag": "mods/dps-meter/v0.2.0-beta.7.1",
+  "sourceCommit": "c7e94c981d8a6207817e0cb9d68de22d893aed3a",
+  "artifact": "dps-meter.zip",
+  "sha256": "c7480ceb487d9b36c06daa190b3e980ebc6556046afede03bbcb433a44d7a041"
+}
