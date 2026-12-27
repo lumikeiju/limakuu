@@ -53,12 +53,12 @@ local function peers(path, token, now, ownId, players)
     for id, dps, maximum, kills in rows:gmatch("(%d+) (%S+) (%S+) (%S+)\n") do
         id = tonumber(id)
         local player = players[id]
-        local pawn = player and player.PawnPrivate
-        if id ~= ownId and valid(pawn) then
+        if id ~= ownId and valid(player) then
+            local pawn = player.PawnPrivate
             result[id] = {
-                pawn = pawn,
+                pawn = valid(pawn) and pawn or nil,
                 currentDps = parse(dps, true), maxDps = parse(maximum, false), kills = parse(kills, true),
-                name = tostring(player:GetPlayerName()):gsub("[%c]", " "),
+                name = player:GetPlayerName():ToString():gsub("[%c]", " "),
             }
         end
     end

@@ -13,8 +13,10 @@ local selfPawn = valid({ WBP_HUD = hud })
 hud.PlayerActor = selfPawn
 local first, second = valid({}), valid({})
 local me = valid({ PlayerId = 21, PawnPrivate = selfPawn })
-local alpha = valid({ PlayerId = 20, PawnPrivate = first, GetPlayerName = function() return "Alpha" end })
-local beta = valid({ PlayerId = 22, PawnPrivate = second, GetPlayerName = function() return "Beta" end })
+local alpha = valid({ PlayerId = 20, PawnPrivate = first,
+    GetPlayerName = function() return { ToString = function() return "Alpha" end } end })
+local beta = valid({ PlayerId = 22, PawnPrivate = second,
+    GetPlayerName = function() return { ToString = function() return "Beta" end } end })
 local state = valid({ PlayerArray = { beta, me, alpha } })
 local controller = valid({
     Pawn = selfPawn, PlayerState = me,

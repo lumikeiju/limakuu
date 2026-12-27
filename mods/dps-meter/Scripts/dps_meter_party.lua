@@ -1,5 +1,6 @@
 local party = {}
 local strips = {}
+local fallback
 
 local function valid(object)
     return object and object:IsValid()
@@ -27,11 +28,20 @@ local function nativeFont(block, source, size)
     block:SetFont(font)
 end
 
+local function clearFallback()
+    if fallback and valid(fallback.stack) then fallback.stack:RemoveFromParent() end
+    fallback = nil
+end
+
+local function removeStrip(id)
+    local strip = strips[id]
+    if strip and valid(strip.row) then strip.row:RemoveFromParent() end
+    strips[id] = nil
+end
+
 function party.hide()
-    for healthRow, strip in pairs(strips) do
-        if valid(strip.row) then strip.row:RemoveFromParent() end
-        strips[healthRow] = nil
-    end
+    for id in pairs(strips) do removeStrip(id) end
+    clearFallback()
 end
 
 local function create(hud, stack, name)
@@ -63,12 +73,13 @@ local function create(hud, stack, name)
         return block
     end
 
-    if name and name ~= "" then text(name, valueTint, 0) end
+    local hasName = name and name ~= ""
+    if hasName then text(name, valueTint, 0) end
     local icon = hud.KilledEnemy_Image
     if valid(icon) then
         local image = widget("Image", tree)
         image:SetBrush(icon.Brush)
-        add(sized(tree, image, 20, 17), name and 8 or 0)
+        add(sized(tree, image, 20, 17), hasName and 8 or 0)
     else
         text("KILLS:", labelTint, 0)
     end
@@ -82,7 +93,7 @@ local function create(hud, stack, name)
     slot:SetHorizontalAlignment(1)
     slot:SetPadding({ Left = 0, Top = 2, Right = 0, Bottom = 0 })
     return {
-        row = row, name = name, displayed = {},
+        row = row, address = row:GetAddress(), name = name, displayed = {},
         cells = { kills = killCount, currentDps = currentDps, maxDps = maxDps },
     }
 end
@@ -137,13 +148,14 @@ local function format(value)
     return (count:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", ""))
 end
 
-local function render(hud, stack, id, healthRow, peer)
+local function render(hud, id, placement, peer, attached)
     local strip = strips[id]
-    if not strip or strip.owner ~= healthRow or not valid(strip.row) or
-        strip.row:GetParent() ~= stack or strip.name ~= peer.name then
-        if strip and valid(strip.row) then strip.row:RemoveFromParent() end
-        strip = create(hud, stack, peer.name)
-        strip.owner = healthRow
+    local parent = placement.stack:GetAddress()
+    if not strip or strip.parent ~= parent or strip.healthRow ~= placement.healthRow or not valid(strip.row) or
+        not attached or strip.name ~= placement.label then
+        removeStrip(id)
+        strip = create(hud, placement.stack, placement.label)
+        strip.healthRow, strip.parent = placement.healthRow, parent
         strips[id] = strip
     end
     for field, cell in pairs(strip.cells) do
@@ -155,25 +167,93 @@ local function render(hud, stack, id, healthRow, peer)
     end
 end
 
-function party.update(hud, peers)
-    local stack = valid(hud) and hud:IsVisible() and hud.OthersHpBars_VerticalBox
-    if not valid(stack) then party.hide(); return end
-    local current = {}
+local function fallbackStack(hud)
+    local canvas = hud.MainCanvas
+    local tree = hud.WidgetTree
+    if not valid(canvas) or not canvas:IsVisible() or not valid(tree) then return end
+    local address = canvas:GetAddress()
+    if fallback and fallback.canvas == address and valid(fallback.stack) and valid(fallback.stack:GetParent()) then
+        return fallback.stack
+    end
+    clearFallback()
+    local stack = widget("VerticalBox", tree)
+    stack:SetVisibility(3)
+    local slot = canvas:AddChildToCanvas(stack)
+    slot:SetAnchors({ Minimum = { X = 1, Y = 0.62 }, Maximum = { X = 1, Y = 0.62 } })
+    slot:SetAlignment({ X = 1, Y = 0 })
+    slot:SetPosition({ X = -28, Y = 0 })
+    slot:SetAutoSize(true)
+    fallback = { stack = stack, canvas = address }
+    return stack
+end
+
+local function scanStack(stack, modRows, attached, match)
     for index = 0, stack:GetChildrenCount() - 1 do
         local row = stack:GetChildAt(index)
-        if valid(row) and row.BP_Player and row:IsVisible() then
-            for id, peer in pairs(peers) do
-                if row.BP_Player == peer.pawn then current[id] = row; break end
+        if valid(row) then
+            local address = row:GetAddress()
+            if modRows[address] then
+                attached[address] = true
+            elseif match then
+                match(row, address)
             end
         end
     end
-    for row, strip in pairs(strips) do
-        if not current[row] then
-            if valid(strip.row) then strip.row:RemoveFromParent() end
-            strips[row] = nil
+end
+
+local function matchHealthRows(stack, peers, modRows, attached)
+    local matches, visible = {}, 0
+    if not valid(stack) or not stack:IsVisible() then return matches, visible end
+    local peerByPawn = {}
+    for id, peer in pairs(peers) do
+        if valid(peer.pawn) then peerByPawn[peer.pawn:GetAddress()] = id end
+    end
+    scanStack(stack, modRows, attached, function(row, address)
+        local pawn = row.BP_Player
+        if valid(pawn) and row:IsVisible() then
+            visible = visible + 1
+            local id = peerByPawn[pawn:GetAddress()]
+            if id then matches[id] = address end
+        end
+    end)
+    return matches, visible
+end
+
+function party.update(hud, peers)
+    if not next(peers) or not valid(hud) or not hud:IsVisible() then party.hide(); return 0 end
+    local stack = hud.OthersHpBars_VerticalBox
+    local attached, modRows = {}, {}
+    for _, strip in pairs(strips) do modRows[strip.address] = true end
+    local matches, visibleHealthRows = matchHealthRows(stack, peers, modRows, attached)
+    local alternate
+    for id in pairs(peers) do
+        if not matches[id] then
+            alternate = fallbackStack(hud)
+            if alternate then scanStack(alternate, modRows, attached) end
+            break
         end
     end
-    for id, row in pairs(current) do render(hud, stack, id, row, peers[id]) end
+
+    local rendered = {}
+    local displayed = 0
+    for id, peer in pairs(peers) do
+        local healthRow = matches[id]
+        local parent = healthRow and stack or alternate
+        if parent then
+            -- Rows in the native stack follow all of its health bars.
+            local label = (not healthRow or visibleHealthRows > 1) and peer.name or nil
+            local strip = strips[id]
+            render(hud, id, { stack = parent, healthRow = healthRow, label = label }, peer,
+                strip and attached[strip.address])
+            rendered[id] = true
+            displayed = displayed + 1
+        end
+    end
+    for id in pairs(strips) do
+        if not rendered[id] then removeStrip(id) end
+    end
+    if not alternate then clearFallback() end
+    return displayed
 end
 
 function party.startPreview()
@@ -217,7 +297,9 @@ function party.startPreview()
             previousVisibility = previousVisibility or stack:GetVisibility()
             stack:SetVisibility(3)
         end
-        render(hud, stack, 0, row, frames[(os.time() // 3) % #frames + 1])
+        local strip = strips[0]
+        local attached = strip and valid(strip.row) and strip.row:GetParent() == stack
+        render(hud, 0, { stack = stack, healthRow = row:GetAddress() }, frames[(os.time() // 3) % #frames + 1], attached)
     end
 
     local lastError
