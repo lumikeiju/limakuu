@@ -3,6 +3,7 @@
 # Frame layout: version, flags, roster size, sender, three sorted player IDs, and three counters.
 $script:dpsMeterFrameSize = 48
 $script:dpsMeterFrameMagic = 0x32504353
+$script:dpsMeterPauseLimitSeconds = 30
 
 function Test-DpsMeterMac([byte[]]$Actual, [byte[]]$Expected) {
     if ($Actual.Length -ne $Expected.Length) { return $false }
@@ -98,28 +99,35 @@ function Read-DpsMeterFrame([byte[]]$Frame, [int[]]$Roster) {
     }
 }
 
-function Test-DpsMeterConsent([string]$Scripts, $Lobby, [int]$Count, [bool]$Hosting) {
+function Get-DpsMeterConsent([string]$Scripts, $Lobby, [int]$Count, [bool]$Hosting) {
     $path = Join-Path $Scripts 'pair-consent.txt'
+    $now = [DateTime]::UtcNow
     try {
         $file = [IO.FileInfo]::new($path)
         $role = if ($Hosting) { 'host' } else { 'guest' }
-        if (!$file.Exists -or $file.Length -gt 48 -or $file.LastWriteTimeUtc -lt [DateTime]::UtcNow.AddSeconds(-3)) {
-            return $false
+        if (!$file.Exists -or $file.Length -gt 48 -or
+            $file.LastWriteTimeUtc -lt $now.AddSeconds(-$script:dpsMeterPauseLimitSeconds)) {
+            return 'ended'
         }
         $value = [IO.File]::ReadAllText($path).TrimEnd("`r", "`n")
         if ($value -ceq "$($Lobby.Token) $Count $role") {
-            $Lobby.LastConsent = [DateTime]::UtcNow
-            return $true
+            if ($file.LastWriteTimeUtc -lt $now.AddSeconds(-3)) { return 'paused' }
+            $Lobby.LastConsent = $now
+            return 'active'
         }
-        if ($value) { return $false }
+        if ($value) { return 'ended' }
     } catch [IO.IOException] { }
-    # The game may be replacing the heartbeat; an explicit cancel still takes effect.
-    return $Lobby.LastConsent -and $Lobby.LastConsent -ge [DateTime]::UtcNow.AddSeconds(-1)
+    # A read can overlap a game write. Keep the pairing, but skip stats until consent is readable again.
+    if ($Lobby.LastConsent -and $Lobby.LastConsent -ge $now.AddSeconds(-1)) { return 'paused' }
+    return 'ended'
+}
+
+function Assert-DpsMeterLink($Link) {
+    if ($Link.Child.HasExited -or ($Link.Connection.Client.Poll(0, [Net.Sockets.SelectMode]::SelectRead) -and
+            !$Link.Connection.Available)) { throw 'A teammate disconnected.' }
 }
 
 function Receive-DpsMeterFrames($Link, [int[]]$Roster) {
-    if ($Link.Child.HasExited -or ($Link.Connection.Client.Poll(0, [Net.Sockets.SelectMode]::SelectRead) -and
-            !$Link.Connection.Available)) { throw 'A teammate disconnected.' }
     foreach ($reader in $Link.Readers) {
         Update-DpsMeterPairReader $reader
         $reader.Text = ''
@@ -141,6 +149,32 @@ function Receive-DpsMeterFrames($Link, [int[]]$Roster) {
     }
 }
 
+function Update-DpsMeterPeerReadings([array]$Links, [int[]]$Roster, [int]$LocalId, [bool]$Hosting,
+        [long]$ReceivedAt, [hashtable]$Readings) {
+    foreach ($link in $Links) {
+        foreach ($record in @(Receive-DpsMeterFrames $link $Roster)) {
+            if ($record.Id -eq $LocalId) { throw 'Peer claimed the local player slot.' }
+            if (!$link.Peer) { $link.Peer = $record.Id }
+            if ($Hosting -and ($link.Peer -ne $record.Id -or
+                    @($Links | Where-Object { $_.Peer -eq $record.Id }).Count -ne 1)) {
+                throw 'Duplicate or changed player slot.'
+            }
+            $record.At = $ReceivedAt
+            $Readings[$record.Id] = $record
+        }
+    }
+}
+
+function Clear-DpsMeterPeerSnapshot([string]$Path) {
+    try {
+        [IO.File]::Delete($Path)
+        return $true
+    } catch [IO.IOException] {
+        # Retry on the next tick if the game still has the snapshot open.
+        return $false
+    }
+}
+
 function Invoke-DpsMeterRoom([array]$Links, [string]$Scripts, $Game, $Lobby, [int]$Count, [bool]$Hosting) {
     $request = Join-Path $Scripts 'sync-request.txt'
     $sample = Join-Path $Scripts 'sync-sample.txt'
@@ -149,37 +183,55 @@ function Invoke-DpsMeterRoom([array]$Links, [string]$Scripts, $Game, $Lobby, [in
     $timer = [Diagnostics.Stopwatch]::StartNew()
     $remote = @{}
     $roster = $null
-    $lastSample = 0
-    $ready = $false
+    $localId = $null
+    $peerPublished = $false
+    $firstLocalSampleAt = $null
+    $lastLocalSampleAt = 0
+    $lastLiveAt = $null
+    $initialWaitMs = 180000
+    $recoveryWaitMs = 1000 * $script:dpsMeterPauseLimitSeconds
     Set-DpsMeterLobbyStatus $Lobby pending
     try {
-        while (!$Game.HasExited -and (Test-DpsMeterConsent $Scripts $Lobby $Count $Hosting)) {
+        while (!$Game.HasExited) {
             $action = Update-DpsMeterLobby $Lobby
             if ($action.Name -eq 'cancel') { break }
+            $consent = Get-DpsMeterConsent $Scripts $Lobby $Count $Hosting
+            if ($consent -eq 'ended') {
+                Set-DpsMeterLobbyStatus $Lobby cancelled 'consent-ended'
+                return
+            }
+            foreach ($link in $Links) { Assert-DpsMeterLink $link }
             $now = $timer.ElapsedMilliseconds
             $expiry = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + 2
-            try { [IO.File]::WriteAllText($request, "$token $expiry $Count`n") }
-            catch [IO.IOException] { }
-            $own = Read-DpsMeterSample $sample $token $Count
+            $null = Write-DpsMeterSnapshot $request "$token $expiry $Count`n"
+            $own = if ($consent -eq 'active') { Read-DpsMeterSample $sample $token $Count }
+            if ($own) {
+                if ($roster -and ($own.Id -ne $localId -or ($own.Roster -join ',') -ne ($roster -join ','))) {
+                    Set-DpsMeterLobbyStatus $Lobby failed 'roster-changed'
+                    return
+                }
+                $roster = $own.Roster
+                $localId = $own.Id
+                if ($null -eq $firstLocalSampleAt) { $firstLocalSampleAt = $now }
+                $lastLocalSampleAt = $now
+            }
+            if ($roster) {
+                Update-DpsMeterPeerReadings $Links $roster $localId $Hosting $now $remote
+            }
             if (!$own) {
-                if (($roster -and $now - $lastSample -gt 3000) -or (!$roster -and $now -gt 180000)) { break }
+                if ($peerPublished) { $peerPublished = !(Clear-DpsMeterPeerSnapshot $peer) }
+                $localWaitMs = if ($roster) { $recoveryWaitMs } else { $initialWaitMs }
+                if ($now - $lastLocalSampleAt -gt $localWaitMs) {
+                    Set-DpsMeterLobbyStatus $Lobby failed 'local-sample-timeout'
+                    return
+                }
+                if ($now - $lastLocalSampleAt -gt 3000 -and ($roster -or $consent -eq 'paused') -and $Lobby.Status -ne 'paused') {
+                    Set-DpsMeterLobbyStatus $Lobby paused
+                } elseif (!$roster -and $consent -eq 'active' -and $Lobby.Status -eq 'paused') {
+                    Set-DpsMeterLobbyStatus $Lobby pending
+                }
                 Start-Sleep -Milliseconds 200
                 continue
-            }
-            if ($roster -and ($own.Roster -join ',') -ne ($roster -join ',')) { break }
-            $roster = $own.Roster
-            $lastSample = $now
-            foreach ($link in $Links) {
-                foreach ($record in @(Receive-DpsMeterFrames $link $roster)) {
-                    if ($record.Id -eq $own.Id) { throw 'Peer claimed the local player slot.' }
-                    if (!$link.Peer) { $link.Peer = $record.Id }
-                    if ($Hosting -and ($link.Peer -ne $record.Id -or
-                            @($Links | Where-Object { $_.Peer -eq $record.Id }).Count -ne 1)) {
-                        throw 'Duplicate or changed player slot.'
-                    }
-                    $record.At = $now
-                    $remote[$record.Id] = $record
-                }
             }
             $fresh = @($remote.Values | Where-Object { $now - $_.At -le 1500 })
             $coordinator = $null
@@ -189,11 +241,23 @@ function Invoke-DpsMeterRoom([array]$Links, [string]$Scripts, $Game, $Lobby, [in
                 $coordinator = if ($Links[0].Peer) { $remote[$Links[0].Peer] }
                 $own.Live = $coordinator -and $coordinator.Live -and ($now - $coordinator.At -le 1500)
             }
-            if ($ready -and !$own.Live) { break }
-            if (!$ready -and $own.Live) {
-                $ready = $true
-                Set-DpsMeterLobbyStatus $Lobby connected
+            if ($own.Live) {
+                $lastLiveAt = $now
+                $status = 'connected'
+            } elseif ($null -eq $lastLiveAt) {
+                if ($now - $firstLocalSampleAt -gt $initialWaitMs) {
+                    Set-DpsMeterLobbyStatus $Lobby failed 'peer-start-timeout'
+                    return
+                }
+                $status = 'sampled'
+            } else {
+                if ($now - $lastLiveAt -gt $recoveryWaitMs) {
+                    Set-DpsMeterLobbyStatus $Lobby failed 'peer-sample-timeout'
+                    return
+                }
+                $status = 'paused'
             }
+            if ($Lobby.Status -ne $status) { Set-DpsMeterLobbyStatus $Lobby $status }
             # The host only sends its first hello once every invite has been accepted.
             if (!$Hosting -and !$coordinator) {
                 Start-Sleep -Milliseconds 250
@@ -218,14 +282,15 @@ function Invoke-DpsMeterRoom([array]$Links, [string]$Scripts, $Game, $Lobby, [in
                     }
                     "$($record.Id) $($fields -join ' ')"
                 }
-                try { [IO.File]::WriteAllText($peer, "$token $expiry`n$($rows -join "`n")`n") }
-                catch [IO.IOException] { }
+                if (Write-DpsMeterSnapshot $peer "$token $expiry`n$($rows -join "`n")`n") { $peerPublished = $true }
+            } elseif ($peerPublished) {
+                $peerPublished = !(Clear-DpsMeterPeerSnapshot $peer)
             }
             Start-Sleep -Milliseconds 250
         }
         Set-DpsMeterLobbyStatus $Lobby cancelled
     } finally {
-        foreach ($path in @($request, $sample, $peer)) {
+        foreach ($path in @($request, ($request + '.next'), $sample, $peer, ($peer + '.next'))) {
             try { [IO.File]::Delete($path) } catch [IO.IOException] { }
         }
     }

@@ -1,8 +1,12 @@
 package.path = "mods/dps-meter/Scripts/?.lua;" .. package.path
 local stats = require("dps_meter_stats")
 
+local nextAddress = 0
 local function object(properties)
+    nextAddress = nextAddress + 1
+    local address = nextAddress
     properties.IsValid = function() return true end
+    properties.GetAddress = function() return address end
     return properties
 end
 
@@ -60,6 +64,8 @@ assert(sample.kills == 0 and sample.killsSource == "hud-zero")
 sample = stats.sample(pawn)
 assert(sample.kills == nil and sample.killsSource == "absent")
 sample = stats.sample(pawn, object({ PlayerActor = object({}), KillCount = text("0") }))
+assert(sample.kills == nil and sample.hud == nil)
+sample = stats.sample(pawn, object({ PlayerActor = { IsValid = function() return false end } }))
 assert(sample.kills == nil and sample.hud == nil)
 hud.KillCount = text("23")
 sample = stats.sample(pawn, hud)

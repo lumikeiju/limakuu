@@ -41,9 +41,24 @@ try {
     $null = Update-DpsMeterLobby $lobby
     $line = [IO.File]::ReadAllText($lobby.State)
     if ($line -notmatch ' 2 connected -\s*$' -or $line.Contains($code)) { throw 'The completed offer was not cleared.' }
+
+    $locked = [IO.File]::Open($lobby.State, 'Open', 'Read', 'Read')
+    try {
+        $replacement = 'complete replacement'
+        $replaced = Write-DpsMeterSnapshot $lobby.State $replacement
+        $reader = [IO.StreamReader]::new($locked)
+        if ($reader.ReadToEnd() -cne $line) { throw 'An open reader saw a partially written snapshot.' }
+        $expected = if ($replaced) { $replacement } else { $line }
+        if ([IO.File]::ReadAllText($lobby.State) -cne $expected) { throw 'The published snapshot was incomplete.' }
+    } finally { $locked.Dispose() }
+    if (!(Write-DpsMeterSnapshot $lobby.State $replacement) -or
+        [IO.File]::ReadAllText($lobby.State) -cne $replacement -or [IO.File]::Exists($lobby.State + '.next')) {
+        throw 'Snapshot publication did not recover after the reader closed.'
+    }
 } finally {
     [IO.File]::Delete($lobby.Action)
     [IO.File]::Delete($lobby.State)
+    [IO.File]::Delete($lobby.State + '.next')
     $fixture.Delete()
 }
 Write-Host 'dps-meter lobby companion tests passed'

@@ -1,10 +1,11 @@
 #requires -Version 5.1
 
-param([string]$LoaderArchive, [string]$WormholeArchive)
+param([string]$LoaderArchive, [string]$WormholeArchive, [string]$Package)
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../..')).Path
-$zip = Join-Path $root 'dist/dps-meter-manual-install.zip'
+$zip = if ($Package) { (Resolve-Path -LiteralPath $Package).ProviderPath }
+else { Join-Path $root 'dist/dps-meter-manual-install.zip' }
 $temp = (Resolve-Path -LiteralPath (Split-Path -Parent $zip)).ProviderPath
 $fixture = [IO.Directory]::CreateDirectory((Join-Path $temp ('dps-meter-install-' + [Guid]::NewGuid().ToString('N'))))
 try {
@@ -32,8 +33,8 @@ try {
     $installed = Join-Path $target 'Scripts/main.lua'
     Set-DpsMeterInstallation $win64 install $payload $dependency
     $original = (Get-FileHash -LiteralPath $installed).Hash
-    if (!(Test-Path -LiteralPath (Join-Path $target 'Companion/start-companion.vbs') -PathType Leaf)) {
-        throw 'Automatic launcher was not installed.'
+    if (!(Test-Path -LiteralPath (Join-Path $target 'Companion/dps-meter-launcher.dll') -PathType Leaf)) {
+        throw 'The console-free launcher was not installed.'
     }
 
     $source = Join-Path $payload 'Scripts/main.lua'

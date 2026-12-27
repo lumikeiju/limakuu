@@ -6,21 +6,30 @@ function Set-DpsMeterLobbyStatus($Lobby, [string]$Status, [string]$Code = '-') {
     $Lobby.Revision++
 }
 
+function Write-DpsMeterSnapshot([string]$Path, [string]$Text) {
+    $draft = $Path + '.next'
+    try {
+        [IO.File]::WriteAllText($draft, $Text)
+        if ([IO.File]::Exists($Path)) {
+            [IO.File]::Replace($draft, $Path, [NullString]::Value)
+        } else {
+            [IO.File]::Move($draft, $Path)
+        }
+        return $true
+    } catch [IO.IOException] {
+        # Keep the previous complete snapshot if a game reader has the file open.
+        return $false
+    }
+}
+
 function Update-DpsMeterLobby($Lobby) {
     $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
     if ($Lobby.PublishedRevision -ne $Lobby.Revision -or $Lobby.PublishedAt -ne $now) {
-        $draft = $Lobby.State + '.next'
         $expiry = $now + 4
-        try {
-            [IO.File]::WriteAllText($draft, "$($Lobby.Token) $expiry $($Lobby.Revision) $($Lobby.Status) $($Lobby.Code)`n")
-            if ([IO.File]::Exists($Lobby.State)) {
-                [IO.File]::Replace($draft, $Lobby.State, [NullString]::Value)
-            } else {
-                [IO.File]::Move($draft, $Lobby.State)
-            }
+        if (Write-DpsMeterSnapshot $Lobby.State "$($Lobby.Token) $expiry $($Lobby.Revision) $($Lobby.Status) $($Lobby.Code)`n") {
             $Lobby.PublishedRevision = $Lobby.Revision
             $Lobby.PublishedAt = $now
-        } catch [IO.IOException] { } # A game read can briefly prevent replacement.
+        }
     }
     try {
         $file = [IO.FileInfo]::new($Lobby.Action)
@@ -164,7 +173,7 @@ function Connect-DpsMeterPeer([string]$Exe, [string]$Scripts, $Lobby, $Game, [in
         $confirmed = $false
         $sawPrompt = $false
         while (!$Game.HasExited -and $timer.Elapsed.TotalSeconds -lt 120 -and
-            (Test-DpsMeterConsent $Scripts $Lobby $Count $hosting)) {
+            (Get-DpsMeterConsent $Scripts $Lobby $Count $hosting) -ne 'ended') {
             if ($link.Child.HasExited) { throw 'Pairing stopped.' }
             $request = Update-DpsMeterLobby $Lobby
             if ($request.Name -eq 'cancel') { Set-DpsMeterLobbyStatus $Lobby cancelled; return }
@@ -226,10 +235,13 @@ function Start-DpsMeterLobby([string]$Scripts, [string]$Exe, [Diagnostics.Proces
         State = Join-Path $Scripts 'pair-state.txt'; Action = Join-Path $Scripts 'pair-action.txt'
         Status = 'idle'; Code = '-'
     }
-    $bridgeFiles = @($lobby.Action, $lobby.State, ($lobby.State + '.next'), ($lobby.Action + '.next'),
-        (Join-Path $Scripts 'pair-consent.txt'))
+    $bridgeFiles = @($lobby.Action, $lobby.State, ($lobby.State + '.next'), ($lobby.Action + '.next'))
+    $bridgeFiles += @('pair-consent.txt', 'sync-request.txt', 'sync-request.txt.next', 'sync-sample.txt',
+        'sync-peer.txt', 'sync-peer.txt.next') | ForEach-Object { Join-Path $Scripts $_ }
     try {
-        foreach ($path in $bridgeFiles) { [IO.File]::Delete($path) }
+        foreach ($path in $bridgeFiles) {
+            try { [IO.File]::Delete($path) } catch [IO.IOException] { }
+        }
         while (!$Game.HasExited) {
             $action = Update-DpsMeterLobby $lobby
             if ($action.Name -eq 'paste') {
@@ -241,12 +253,13 @@ function Start-DpsMeterLobby([string]$Scripts, [string]$Exe, [Diagnostics.Proces
             }
             if ($action.Name -in @('create', 'join')) {
                 $links = @()
+                $phase = 'pairing'
                 try {
                     $hosting = $action.Name -eq 'create'
                     $invite = if (!$hosting) { ConvertFrom-DpsMeterInvite $action.Code }
                     $count = if ($hosting -and $action.Code -in @('2', '3')) { [int]$action.Code } elseif ($invite) { $invite.Count }
                     $lobby.LastConsent = $null
-                    if (!$count -or !(Test-DpsMeterConsent $Scripts $lobby $count $hosting)) {
+                    if (!$count -or (Get-DpsMeterConsent $Scripts $lobby $count $hosting) -ne 'active') {
                         throw 'Pairing requires active consent.'
                     }
                     $expected = if ($hosting) { $count - 1 } else { 1 }
@@ -256,11 +269,21 @@ function Start-DpsMeterLobby([string]$Scripts, [string]$Exe, [Diagnostics.Proces
                         $links += $link
                     }
                     if ($links.Count -eq $expected) {
-                        Set-DpsMeterLobbyStatus $lobby connected
+                        $phase = 'room'
                         Invoke-DpsMeterRoom $links $Scripts $Game $lobby $count $hosting
                     }
                 } catch {
-                    Set-DpsMeterLobbyStatus $lobby failed
+                    $failure = $_
+                    $reason = switch ($failure.Exception.Message) {
+                        'The paired game rosters differ.' { 'roster-mismatch' }
+                        'Player is outside the opted-in roster.' { 'roster-mismatch' }
+                        'Peer claimed the local player slot.' { 'roster-mismatch' }
+                        'Duplicate or changed player slot.' { 'roster-mismatch' }
+                        'A teammate disconnected.' { 'link-disconnected' }
+                        'Pairing stopped.' { 'link-disconnected' }
+                        default { "$phase-$($failure.InvocationInfo.ScriptLineNumber)" }
+                    }
+                    Set-DpsMeterLobbyStatus $lobby failed $reason
                 } finally {
                     foreach ($link in $links) { Close-DpsMeterLink $link }
                 }

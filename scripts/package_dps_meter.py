@@ -3,12 +3,17 @@
 import argparse
 import hashlib
 import json
+import os
+import subprocess
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 MOD = ROOT / "mods/dps-meter"
 INSTALL = "LimakuuDpsMeter"
+LAUNCHER_SOURCE = MOD / "windows/start-companion.c"
+LAUNCHER_NAME = "dps-meter-launcher.dll"
 FILES = {
     "INSTALL.md": MOD / "INSTALL.md",
     "manage-dps-meter.ps1": MOD / "windows/manage-dps-meter.ps1",
@@ -34,8 +39,20 @@ FILES = {
             "start-pairing",
         )
     },
-    f"{INSTALL}/Companion/start-companion.vbs": MOD / "windows/start-companion.vbs",
+    LAUNCHER_SOURCE.name: LAUNCHER_SOURCE,
 }
+
+
+def build_launcher() -> bytes:
+    with TemporaryDirectory() as directory:
+        if os.name == "nt":
+            command = ["cl", "/nologo", "/LD", "/MT", "/O2", "/W4", "/WX"]
+            command += [str(LAUNCHER_SOURCE), f"/Fe:{LAUNCHER_NAME}"]
+        else:
+            command = ["x86_64-w64-mingw32-gcc", "-shared", "-O2", "-Wall", "-Werror"]
+            command += [str(LAUNCHER_SOURCE), "-o", LAUNCHER_NAME]
+        subprocess.run(command, cwd=directory, check=True)
+        return (Path(directory) / LAUNCHER_NAME).read_bytes()
 
 
 def main():
@@ -45,6 +62,7 @@ def main():
     )
     output = parser.parse_args().output
     contents = {entry: path.read_bytes() for entry, path in FILES.items()}
+    contents[f"{INSTALL}/Companion/{LAUNCHER_NAME}"] = build_launcher()
     manifest = [
         {"path": entry.split("/", 1)[1], "sha256": hashlib.sha256(data).hexdigest()}
         for entry, data in contents.items()

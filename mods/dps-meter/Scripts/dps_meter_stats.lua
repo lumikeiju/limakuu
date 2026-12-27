@@ -66,7 +66,8 @@ function stats.sample(pawn, hud)
         killsSource = killsSource,
     }
 
-    if hud and hud:IsValid() and hud.PlayerActor == pawn then
+    local actor = hud and hud:IsValid() and hud.PlayerActor
+    if actor and actor:IsValid() and actor:GetAddress() == pawn:GetAddress() then
         sample.hud = {
             currentDps = readText(hud, "WBP_DPS_Text"),
             maxDps = readText(hud, "WBP_DPS_Max_Text"),

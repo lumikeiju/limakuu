@@ -68,6 +68,12 @@ jobs:
         if: inputs.action == 'beta'
         run: just check
 
+      - name: Set up DPS Meter launcher compiler
+        if: inputs.action == 'beta' && inputs.component == 'mods/dps-meter'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64
+
       - name: Publish selected component
         env:
           GH_TOKEN: ${{ github.token }}
