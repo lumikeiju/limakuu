@@ -44,4 +44,4 @@ Read this file and CONTRIBUTING.md before making changes. Follow any applicable 
 - Register each mod in `catalog/components.json`. Keep version values in the component. Release one component at a time and promote the tested beta bytes to stable without rebuilding.
 - Share development tools in `scripts/`. Each mod must install independently without modifying another mod or the user's global UE4SS configuration.
 - Keep game binaries, extracted assets, dumps, saves, player identifiers and local logs out of Git. Use synthetic fixtures for automated tests.
-- Report live game tests separately from offline checks. For seedeeps, verify remote values on a guest before claiming party-wide support.
+- Report live game tests separately from offline checks. For dps-meter, verify remote values on a guest before claiming party-wide support.

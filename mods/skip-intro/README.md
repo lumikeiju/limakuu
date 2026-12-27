@@ -1,6 +1,8 @@
-# skip-intro
+# Skip Intro
 
-`skip-intro` skips the Goobies 2 developer logo, photosensitivity warning, and intro cinematic during startup, opening the main lobby directly.
+![Skip Intro banner with a coral blob hopping between purple cliffs](assets/skip-intro-header.png)
+
+Skip Intro skips the Goobies 2 developer logo, photosensitivity warning, and intro cinematic during startup, opening the main lobby directly.
 
 It targets Goobies 2 v1.1.1 (Steam build `27545431`) with UE4SS v4.0.0. UE4SS folder: `LimakuuSkipIntro`.
 

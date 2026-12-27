@@ -11,6 +11,7 @@ MOD = ROOT / "mods/skip-intro"
 INSTALL = "LimakuuSkipIntro"
 FILES = {
     "README.md": MOD / "README.md",
+    "assets/skip-intro-header.png": MOD / "assets/skip-intro-header.png",
     "manage-skip-intro.ps1": MOD / "windows/manage-skip-intro.ps1",
     "skip-intro-paths.ps1": MOD / "windows/skip-intro-paths.ps1",
     f"{INSTALL}/LICENSE.txt": ROOT / "LICENSES/AGPL-3.0-or-later.txt",
