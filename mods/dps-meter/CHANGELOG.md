@@ -2,6 +2,23 @@
 
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · [Semantic Versioning](https://semver.org/) · [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [v0.4.0] (2026-12-29)
+
+### Added
+
+- Added direct Steam sharing between every pair of teammates, with automatic reconnection during runs.
+- Added Total DMG for each player.
+
+### Changed
+
+- Moved everyone’s stats into a top-left table independent of the player cards.
+- Kept sharing enabled between runs with the same party.
+- Updated the installer to clean up old pairing files during Update and Uninstall.
+
+### Removed
+
+- Removed Magic Wormhole, the background companion, and invite codes.
+
 ## [v0.3.0] (2026-12-26)
 
 ### Added

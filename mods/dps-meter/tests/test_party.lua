@@ -1,200 +1,194 @@
+local nativeText = "/Game/UI/Defaults/WBP_Text.WBP_Text_C"
+local nativeBackground = "/Game/UI/Defaults/WBP_BackgroundBorder.WBP_BackgroundBorder_C"
 local writes = 0
 local nextAddress = 0
+
 local function object(fields)
     nextAddress = nextAddress + 1
     local address = nextAddress
-    fields.IsValid = function() return true end
+    fields.IsValid = function(self) return not self.invalid end
     fields.GetAddress = function() return address end
+    fields.GetParent = function(self) return self.parent end
+    fields.SetVisibility = function(self, value) self.visibility = value end
+    fields.RemoveFromParent = function(self)
+        if not self.parent then return end
+        for index, child in ipairs(self.parent.children) do
+            if child == self then
+                table.remove(self.parent.children, index)
+                break
+            end
+        end
+        self.parent = nil
+    end
     return fields
 end
 
-local function noOp() end
-local slot = { SetPadding = noOp, SetHorizontalAlignment = noOp, SetVerticalAlignment = noOp }
-
-function StaticFindObject(path) return path:match("[^.]+$") end
-function FText(text) return text end
-function StaticConstructObject(class)
-    if class == "HorizontalBox" or class == "VerticalBox" then
-        return object({
-            children = {},
-            SetVisibility = function(_, visibility) assert(visibility == 3) end,
-            AddChildToHorizontalBox = function(self, child)
-                self.children[#self.children + 1] = child
-                return slot
-            end,
-            AddChildToVerticalBox = function(self, child)
-                child.parent = self
-                self.children[#self.children + 1] = child
-                return slot
-            end,
-            GetChildrenCount = function(self) return #self.children end,
-            GetChildAt = function(self, index) return self.children[index + 1] end,
-            GetParent = function(self) return self.parent end,
-            RemoveFromParent = function(self)
-                if self.parent then
-                    for index, child in ipairs(self.parent.children) do
-                        if child == self then table.remove(self.parent.children, index); break end
-                    end
-                    self.parent = nil
-                end
-            end,
-        })
-    elseif class == "Border" then
-        return object({ SetBrush = noOp, SetContent = noOp, SetPadding = noOp,
-            SetHorizontalAlignment = noOp, SetVerticalAlignment = noOp })
-    elseif class == "SizeBox" then
-        return object({
-            SetWidthOverride = function(self, width) self.width = width end,
-            SetHeightOverride = function(self, height) self.height = height end,
-            SetContent = function(self, child) self.child = child end,
-        })
-    elseif class == "Image" then
-        return object({
-            SetBrush = function(self, brush) self.brush = brush end,
-            SetDesiredSizeOverride = noOp,
-        })
+local function addChild(self, child)
+    child.parent = self
+    self.children[#self.children + 1] = child
+    local slot = {}
+    for _, property in ipairs({ "Alignment", "Anchors", "AutoSize", "HorizontalAlignment", "Padding", "Position",
+        "VerticalAlignment", "ZOrder" }) do
+        slot["Set" .. property] = function(slot, value) slot[property] = value end
     end
-    assert(class == "TextBlock")
-    return object({
-        Font = {},
-        SetFont = function(self, font) self.font = font end,
-        SetMinDesiredWidth = noOp,
-        SetColorAndOpacity = noOp,
-        SetShadowColorAndOpacity = noOp,
-        SetShadowOffset = noOp,
-        SetText = function(self, text)
-            self.text = text
+    child.layout = slot
+    return slot
+end
+
+local font = { FontObject = "Font_Master", TypefaceFontName = "Bold", Size = 18 }
+local backgroundClass = object({ path = nativeBackground })
+local factory = object({ Create = function(_, hud, class, controller)
+    assert(controller == hud.controller)
+    if class == backgroundClass then return object({ class = class.path }) end
+    assert(class == nativeText)
+    return object({ class = class, Font = font, AutoWrapText = true,
+        SetClipping = function(self, mode) self.clipping = mode end,
+        SetText = function(self, value)
+            self.text = value
             writes = writes + 1
         end,
+        TextBlock = object({
+            SetAutoWrapText = function(self, mode) self.wrap = mode end,
+            SetTextOverflowPolicy = function(self, mode) self.overflow = mode end,
+            SetJustification = function(self, mode) self.justification = mode end,
+        }),
+    })
+end })
+
+function StaticFindObject(path)
+    if path == "/Script/UMG.Default__WidgetBlueprintLibrary" then return factory end
+    if path == "/Script/Engine.Default__KismetTextLibrary" then
+        return object({ Conv_Int64ToText = function(_, n, sign, grouping, minimum, maximum)
+            assert(math.type(n) == "integer" and not sign and grouping and minimum == 1 and maximum == 324)
+            return (tostring(n):reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", ""))
+        end })
+    end
+    if path == nativeBackground then return backgroundClass end
+    return path:match("[^.]+$")
+end
+function FText(text) return text end
+
+function StaticConstructObject(class, tree)
+    assert(tree:IsValid())
+    assert(({ HorizontalBox = true, Overlay = true, ScaleBox = true, SizeBox = true, VerticalBox = true })[class])
+    return object({
+        children = {},
+        AddChildToHorizontalBox = addChild,
+        AddChildToOverlay = addChild,
+        AddChildToVerticalBox = addChild,
+        SetWidthOverride = function(self, width) self.width = width end,
+        SetStretch = function(self, mode) self.stretch = mode end,
+        SetStretchDirection = function(self, mode) self.direction = mode end,
+        SetContent = addChild,
     })
 end
 
-local function makeHud(pawn)
-    local row = object({ BP_Player = pawn, visible = true, IsVisible = function(self) return self.visible end })
-    local stack = object({
-        children = { row },
-        visible = true,
-        IsVisible = function(self) return self.visible end,
-        GetChildrenCount = function(self) return #self.children end,
-        GetChildAt = function(self, index) return self.children[index + 1] end,
-        AddChildToVerticalBox = function(self, child)
-            child.parent = self
-            self.children[#self.children + 1] = child
-            return slot
-        end,
-    })
-    return object({
+local function isVisible(self) return self.visible end
+
+local function makeHud()
+    local canvas = object({ children = {}, visible = true, IsVisible = isVisible, AddChildToCanvas = addChild })
+    local hud = object({
         WidgetTree = object({}),
-        KillCount = object({ Font = { Size = 17, FontObject = {} } }),
-        KilledEnemy_Image = object({ Brush = {} }),
-        OthersHpBars_VerticalBox = stack,
-        visible = true,
-        IsVisible = function(self) return self.visible end,
-    }), row, stack
+        KillCount = object({ GetClass = function() return nativeText end }),
+        WBP_AllStats = object({ WBP_BackgroundBorder = object({ GetClass = function() return backgroundClass end }) }),
+        MainCanvas = canvas, visible = true, IsVisible = isVisible,
+        controller = object({}), GetOwningPlayer = function(self) return self.controller end,
+    })
+    setmetatable(hud, { __index = function(_, key)
+        assert(key ~= "OthersHpBars_VerticalBox", "The HUD must never read native cards")
+    end })
+    return hud, canvas
+end
+
+local function checkRow(row, expected)
+    assert(#row.children == #expected)
+    for index, value in ipairs(expected) do
+        local box = row.children[index]
+        local text = box.children[1]
+        if index ~= 1 then
+            assert(text.stretch == 2 and text.direction == 1)
+            text = text.children[1]
+            assert(text.layout.HorizontalAlignment == 3 and text.layout.VerticalAlignment == 2)
+        end
+        assert(box.width > 0 and box.width <= 166 and text.class == nativeText)
+        assert(text.Font == font and text.AutoWrapText == false and text.TextBlock.wrap == false)
+        assert(text.clipping == 1)
+        assert((index == 1 and text.TextBlock.overflow == 1) or text.TextBlock.justification == 2)
+        assert(text.text == value)
+    end
 end
 
 local party = dofile("mods/dps-meter/Scripts/dps_meter_party.lua")
-local pawn = object({})
-local hud, healthRow, stack = makeHud(pawn)
-healthRow.BP_Player = setmetatable(object({}), { __eq = function()
-    error("Teammate matching must compare the addresses of validated pawns")
-end })
-healthRow.BP_Player.GetAddress = pawn.GetAddress
-local peer = { pawn = pawn, name = "Teammate A", currentDps = 0, maxDps = 1358, kills = 28 }
-assert(party.update(hud, { [1] = { pawn = object({}) } }) == 0)
-assert(#stack.children == 1)
-
-assert(party.update(hud, { [1] = peer }) == 1)
-local strip = stack.children[2]
-setmetatable(strip, { __index = function(_, key)
-    assert(key ~= "BP_Player", "The mod must skip its own stat row when looking for teammate health bars")
-end })
-assert(#stack.children == 2 and stack.children[1] == healthRow)
-local metrics = strip.children
-assert(#metrics == 6)
-assert(metrics[1].child.brush == hud.KilledEnemy_Image.Brush)
-assert(metrics[1].width == 20 and metrics[1].height == 17)
-assert(metrics[2].font.FontObject == hud.KillCount.Font.FontObject and metrics[2].font.Size == 15)
-assert(metrics[2].text == "28" and metrics[3].text == "DPS:" and metrics[4].text == "0")
-assert(metrics[5].text == "MAX DPS:" and metrics[6].text == "1,358")
-local initialWrites = writes
-strip.GetParent = function() error("Live refresh must use children found in the current HUD") end
-local unrelatedRow = object({ BP_Player = setmetatable({ IsValid = function() return false end }, {
-    __eq = function() error("The mod must ignore invalid pawn userdata") end,
-}) })
-stack.children[3] = unrelatedRow
-party.update(hud, { [1] = peer })
-assert(writes == initialWrites and stack.children[2] == strip)
-stack.children[3] = nil
-party.update(hud, { [1] = { pawn = pawn } })
-assert(metrics[2].text == "-" and metrics[4].text == "-" and metrics[6].text == "-")
-
-healthRow.visible = false
-party.update(hud, { [1] = peer })
-assert(#stack.children == 1 and stack.children[1] == healthRow)
-healthRow.visible = true
-party.update(hud, { [1] = peer })
-stack.children[2]:RemoveFromParent()
-party.update(hud, { [1] = peer })
-assert(#stack.children == 2)
-
-stack.visible = false
-assert(party.update(hud, { [1] = peer }) == 0 and #stack.children == 1)
-stack.visible = true
-assert(party.update(hud, { [1] = peer }) == 1 and #stack.children == 2)
-
-local nextHud, nextRow, nextStack = makeHud(pawn)
-party.update(nextHud, { [1] = peer })
-assert(#stack.children == 1 and #nextStack.children == 2)
-local otherPawn = object({})
-local otherHud = makeHud(otherPawn)
-local otherRow = otherHud.OthersHpBars_VerticalBox.children[1]
-nextStack.children[#nextStack.children + 1] = otherRow
-party.update(nextHud, { [1] = peer, [2] = { pawn = otherPawn, name = "Teammate B", kills = 8 } })
-assert(#nextStack.children == 4)
-local nativeNames = { [nextStack.children[3].children[1].text] = true, [nextStack.children[4].children[1].text] = true }
-assert(nativeNames["Teammate A"] and nativeNames["Teammate B"])
-party.update(nextHud, { [2] = { pawn = otherPawn, name = "Teammate B", kills = 9 } })
-assert(#nextStack.children == 3 and nextStack.children[3].children[3].text == "9")
-table.remove(nextStack.children, 2)
-party.hide()
-assert(#nextStack.children == 1 and nextStack.children[1] == nextRow)
-
-local alternateHud, alternateRow, normalStack = makeHud(pawn)
-local canvasSlot = { SetAnchors = noOp, SetAlignment = noOp, SetPosition = noOp, SetAutoSize = noOp }
-local canvas = object({ children = {}, IsVisible = function() return true end,
-    AddChildToCanvas = function(self, child)
-        child.parent = self
-        self.children[#self.children + 1] = child
-        return canvasSlot
-    end })
-alternateHud.MainCanvas = canvas
-alternateRow.visible = false
-assert(party.update(alternateHud, { [1] = peer, [2] = { name = "Unspawned guest", kills = 8 } }) == 2)
-local alternateStack = canvas.children[1]
-assert(#alternateStack.children == 2 and #normalStack.children == 1)
-local fallbackNames = {
-    [alternateStack.children[1].children[1].text] = true,
-    [alternateStack.children[2].children[1].text] = true,
+local hud, canvas = makeHud()
+local players = {
+    [13] = { name = "Local player", totalDamage = 29654, currentDps = 0, maxDps = 1358, kills = 28 },
+    [6] = { name = "Teammate A" },
 }
-assert(fallbackNames["Teammate A"] and fallbackNames["Unspawned guest"])
-initialWrites = writes
-assert(party.update(alternateHud, { [1] = peer, [2] = { name = "Unspawned guest", kills = 8 } }) == 2)
-assert(writes == initialWrites and canvas.children[1] == alternateStack)
-alternateRow.visible = true
-assert(party.update(alternateHud, { [1] = peer }) == 1)
-assert(#normalStack.children == 2 and #canvas.children == 0)
-assert(#normalStack.children[2].children == 6)
-party.hide()
-assert(#normalStack.children == 1)
+assert(party.update(hud, {}) == 0 and #canvas.children == 0)
+assert(party.update(hud, players, "Waiting for teammate stats") == 2)
+local panel = canvas.children[1]
+local canvasSlot = panel.layout
+local backdrop, stack = table.unpack(panel.children)
+local header, roster, status = table.unpack(stack.children)
+local rows = roster.children
+assert(#canvas.children == 1 and #rows == 2 and panel.visibility == 3)
+assert(backdrop.class == nativeBackground and backdrop.layout.HorizontalAlignment == 0 and backdrop.layout.VerticalAlignment == 0)
+assert(stack.layout.Padding.Left > 0 and stack.layout.Padding.Top > 0)
+assert(canvasSlot.Anchors.Minimum.X == 0 and canvasSlot.Anchors.Minimum.Y == 0)
+assert(canvasSlot.Anchors.Maximum.X == 0 and canvasSlot.Anchors.Maximum.Y == 0)
+assert(canvasSlot.Alignment.X == 0 and canvasSlot.Alignment.Y == 0)
+assert(canvasSlot.Position.X > 0 and canvasSlot.Position.Y > 0 and canvasSlot.AutoSize)
+assert(status.visibility == 3 and status.text == "Waiting for teammate stats" and status.class == nativeText)
+checkRow(header, { "Player", "Total DMG", "Kills", "DPS", "Max DPS" })
+checkRow(rows[1], { "Teammate A", "-", "-", "-", "-" })
+checkRow(rows[2], { "Local player", "29,654", "28", "0", "1,358" })
+for column, box in ipairs(header.children) do
+    assert(box.width == rows[1].children[column].width and box.width == rows[2].children[column].width)
+end
 
-local previewHud, _, previewStack = makeHud(pawn)
-previewStack.children = {}
-local visibility = 1
-previewStack.IsVisible = function() return visibility == 3 end
-previewStack.GetVisibility = function() return visibility end
-previewStack.SetVisibility = function(_, value) visibility = value end
-pawn.WBP_HUD, previewHud.PlayerActor = previewHud, pawn
+local initialWrites = writes
+assert(party.update(hud, players, "Waiting for teammate stats") == 2 and writes == initialWrites)
+assert(canvas.children[1] == panel and status.visibility == 3)
+players[6].kills = 0
+assert(party.update(hud, players) == 2 and writes == initialWrites + 1 and status.visibility == 1)
+checkRow(rows[1], { "Teammate A", "-", "0", "-", "-" })
+
+local earlierRows = { rows[1], rows[2] }
+local longName = string.rep("Teammate B", 20) .. "\n<Name> & Name"
+players[1] = { name = longName, totalDamage = 125000000, kills = 0, currentDps = 800 }
+assert(party.update(hud, players) == 3 and #rows == 3)
+assert(rows[1] == earlierRows[1] and rows[2] == earlierRows[2])
+checkRow(rows[1], { "Teammate A", "-", "0", "-", "-" })
+checkRow(rows[2], { "Local player", "29,654", "28", "0", "1,358" })
+checkRow(rows[3], { string.rep("Teammate B", 20) .. " &lt;Name&gt; &amp; Name", "125,000,000", "0", "800", "-" })
+players[1] = { name = "Large values", totalDamage = 9007199254740991, kills = -1, currentDps = 1e30, maxDps = 0 / 0 }
+assert(party.update(hud, players) == 3)
+checkRow(rows[3], { "Large values", "9,007,199,254,740,991", "-", "-", "-" })
+players[1] = nil
+players[6].name = ""
+assert(party.update(hud, players) == 2 and #rows == 2)
+checkRow(rows[1], { "Player 1", "-", "0", "-", "-" })
+
+panel:RemoveFromParent()
+assert(party.update(hud, players, "Reconnecting") == 2 and #canvas.children == 1 and canvas.children[1] ~= panel)
+assert(canvas.children[1].children[2].children[3].text == "Reconnecting")
+local nextHud, nextCanvas = makeHud()
+assert(party.update(nextHud, players) == 2 and #canvas.children == 0 and #nextCanvas.children == 1)
+assert(nextCanvas.children[1].children[2].children[3].visibility == 1)
+nextCanvas.visible = false
+assert(party.update(nextHud, players) == 0 and #nextCanvas.children == 0)
+nextCanvas.visible = true
+assert(party.update(nextHud, players) == 2)
+nextHud.visible = false
+assert(party.update(nextHud, players) == 0 and #nextCanvas.children == 0)
+nextHud.visible = true
+assert(party.update(nextHud, players) == 2)
+party.hide()
+assert(#nextCanvas.children == 0)
+
+local previewHud, previewCanvas = makeHud()
+local pawn = object({ WBP_HUD = previewHud })
+previewHud.PlayerActor = pawn
 local state = object({ PlayerArray = { {} } })
 local controller = object({
     Pawn = pawn, IsLocalPlayerController = function() return true end,
@@ -204,16 +198,20 @@ function FindAllOf() return { controller } end
 local tick
 function LoopInGameThreadWithDelay(_, callback) tick = callback end
 local seconds = 6
+local originalTime = os.time
 os.time = function() return seconds end
 party.startPreview()
 tick()
-assert(#previewStack.children == 2 and visibility == 3)
-local previewMetrics = previewStack.children[2].children
-assert(previewMetrics[2].text == "18" and previewMetrics[6].text == "1,358")
+local previewStack = previewCanvas.children[1].children[2]
+local previewRows = previewStack.children[2].children
+assert(#previewRows == 3 and previewStack.children[3].visibility == 1)
+checkRow(previewRows[2], { "Practice teammate", "8,943", "18", "312", "1,358" })
 seconds = 9
 tick()
-assert(previewMetrics[2].text == "-" and previewMetrics[6].text == "-")
+checkRow(previewRows[2], { "Practice teammate", "-", "-", "-", "-" })
+assert(previewStack.children[3].text == "Waiting for teammate stats" and previewStack.children[3].visibility == 3)
 state.PlayerArray[2] = {}
 tick()
-assert(#previewStack.children == 0 and visibility == 1)
-print("dps-meter integrated HUD tests passed")
+assert(#previewCanvas.children == 0)
+os.time = originalTime
+print("dps-meter native party HUD tests passed")
