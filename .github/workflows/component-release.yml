@@ -68,11 +68,14 @@ jobs:
         if: inputs.action == 'beta'
         run: just check
 
-      - name: Set up DPS Meter launcher compiler
+      - name: Check DPS Meter Lua and set up the Steam bridge compiler
         if: inputs.action == 'beta' && inputs.component == 'mods/dps-meter'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 lua5.4
+          for test in mods/dps-meter/tests/test_*.lua; do
+            lua5.4 "$test"
+          done
 
       - name: Publish selected component
         env:

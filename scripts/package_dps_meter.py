@@ -12,8 +12,8 @@ from zipfile import ZIP_DEFLATED, ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 MOD = ROOT / "mods/dps-meter"
 INSTALL = "LimakuuDpsMeter"
-LAUNCHER_SOURCE = MOD / "windows/start-companion.c"
-LAUNCHER_NAME = "dps-meter-launcher.dll"
+BRIDGE_SOURCE = MOD / "windows/dps-meter-steam.c"
+BRIDGE_NAME = "dps-meter-steam.dll"
 FILES = {
     "INSTALL.md": MOD / "INSTALL.md",
     "manage-dps-meter.ps1": MOD / "windows/manage-dps-meter.ps1",
@@ -28,31 +28,23 @@ FILES = {
             "dps_meter_party",
             "dps_meter_stats",
             "dps_meter_sync",
+            "dps_meter_steam",
         )
     },
-    **{
-        f"{INSTALL}/Companion/{name}.ps1": MOD / "windows" / f"{name}.ps1"
-        for name in (
-            "dps-meter-dependency",
-            "dps-meter-lobby",
-            "dps-meter-transport",
-            "start-pairing",
-        )
-    },
-    LAUNCHER_SOURCE.name: LAUNCHER_SOURCE,
+    BRIDGE_SOURCE.name: BRIDGE_SOURCE,
 }
 
 
-def build_launcher() -> bytes:
+def build_bridge() -> bytes:
     with TemporaryDirectory() as directory:
         if os.name == "nt":
             command = ["cl", "/nologo", "/LD", "/MT", "/O2", "/W4", "/WX"]
-            command += [str(LAUNCHER_SOURCE), f"/Fe:{LAUNCHER_NAME}"]
+            command += [str(BRIDGE_SOURCE), "bcrypt.lib", f"/Fe:{BRIDGE_NAME}"]
         else:
             command = ["x86_64-w64-mingw32-gcc", "-shared", "-O2", "-Wall", "-Werror"]
-            command += [str(LAUNCHER_SOURCE), "-o", LAUNCHER_NAME]
+            command += [str(BRIDGE_SOURCE), "-lbcrypt", "-o", BRIDGE_NAME]
         subprocess.run(command, cwd=directory, check=True)
-        return (Path(directory) / LAUNCHER_NAME).read_bytes()
+        return (Path(directory) / BRIDGE_NAME).read_bytes()
 
 
 def main():
@@ -62,7 +54,7 @@ def main():
     )
     output = parser.parse_args().output
     contents = {entry: path.read_bytes() for entry, path in FILES.items()}
-    contents[f"{INSTALL}/Companion/{LAUNCHER_NAME}"] = build_launcher()
+    contents[f"{INSTALL}/Scripts/{BRIDGE_NAME}"] = build_bridge()
     manifest = [
         {"path": entry.split("/", 1)[1], "sha256": hashlib.sha256(data).hexdigest()}
         for entry, data in contents.items()

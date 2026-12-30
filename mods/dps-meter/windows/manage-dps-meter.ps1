@@ -18,7 +18,7 @@ function Copy-DpsMeterPayload([string]$Source, [string]$Destination) {
     $entries = ConvertFrom-Json -InputObject (Get-Content -LiteralPath $manifest -Raw)
     if (!$entries.Count) { throw 'The package manifest is empty.' }
     foreach ($entry in $entries) {
-        if ($entry.path -cnotmatch '\A(?:enabled\.txt|LICENSE\.txt|Scripts/[a-z0-9_]+\.lua|Companion/(?:[a-z0-9-]+\.ps1|dps-meter-launcher\.dll))\z' -or
+        if ($entry.path -cnotmatch '\A(?:enabled\.txt|LICENSE\.txt|Scripts/(?:[a-z0-9_]+\.lua|dps-meter-steam\.dll))\z' -or
             $entry.sha256 -cnotmatch '\A[a-f0-9]{64}\z') { throw 'Invalid package manifest entry.' }
         $from = Join-Path $Source $entry.path
         Assert-DpsMeterDirectory (Split-Path -Parent $from)
@@ -33,10 +33,10 @@ function Copy-DpsMeterPayload([string]$Source, [string]$Destination) {
             throw "Package file failed verification: $($entry.path). Extract a fresh ZIP."
         }
     }
-    if (!(Test-Path -LiteralPath (Join-Path $Destination 'enabled.txt') -PathType Leaf) -or
-        !(Test-Path -LiteralPath (Join-Path $Destination 'Scripts/main.lua') -PathType Leaf) -or
-        !(Test-Path -LiteralPath (Join-Path $Destination 'Companion/dps-meter-launcher.dll') -PathType Leaf)) {
-        throw 'The dps-meter package is incomplete.'
+    foreach ($required in @('enabled.txt', 'LICENSE.txt', 'Scripts/main.lua', 'Scripts/dps-meter-steam.dll',
+            'Scripts/dps_meter_stats.lua', 'Scripts/dps_meter_sync.lua', 'Scripts/dps_meter_lobby.lua',
+            'Scripts/dps_meter_party.lua', 'Scripts/dps_meter_steam.lua')) {
+        if (![IO.File]::Exists((Join-Path $Destination $required))) { throw "The dps-meter package is missing $required." }
     }
 }
 
@@ -77,29 +77,79 @@ function Initialize-DpsMeterLoader([string]$Stage, [string]$Local, [bool]$AllowD
     }
 }
 
-function Install-DpsMeterForwarder([string]$Stage, [string]$Existing, [string]$Dependency, [bool]$AllowDownloads) {
-    $target = Join-Path $Stage 'Companion/wormhole-rs.exe'
-    $verified = Get-DpsMeterForwarder (Join-Path $Existing 'Companion/wormhole-rs.exe')
-    if ($verified) {
-        [IO.File]::Copy($verified, $target)
-    } elseif ([IO.Path]::GetExtension($Dependency) -eq '.exe') {
-        [IO.File]::Copy($Dependency, $target)
-    } else {
-        $archive = Join-Path $Stage 'wormhole.tgz'
-        try {
-            Save-VerifiedArchive $archive $Dependency `
-                'https://github.com/magic-wormhole/magic-wormhole.rs/releases/download/0.8.1/magic-wormhole-cli-x86_64-pc-windows-gnu.tgz' `
-                '67898966C1D88778F04AB77B6BDEDC98EC35DE0B11C5410E32B85AAA47B08C66' $AllowDownloads
-            & "$env:SystemRoot/System32/tar.exe" -xf $archive -C (Split-Path -Parent $target) wormhole-rs.exe
-            if ($LASTEXITCODE -ne 0) { throw 'Could not extract Magic Wormhole.' }
-        } finally { [IO.File]::Delete($archive) }
+function Get-DpsMeterCleanupItem([string]$Path, [switch]$Directory) {
+    try { $item = Get-Item -LiteralPath $Path -Force -ErrorAction Stop }
+    catch [System.Management.Automation.ItemNotFoundException] { return }
+    catch { Write-Warning "Could not check legacy path $Path. $($_.Exception.Message)"; return }
+    if ($item.PSIsContainer -ne [bool]$Directory -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        Write-Warning "Skipped legacy path $Path. Cleanup requires an ordinary file or folder of the expected kind."
+        return
     }
-    if (!(Get-DpsMeterForwarder $target)) { throw 'Magic Wormhole 0.8.1 Windows x64 binary failed verification.' }
+    $item
+}
+
+function Remove-DpsMeterEmptyDirectory([string]$Path) {
+    try {
+        if (![IO.Directory]::GetFileSystemEntries($Path).Length) { [IO.Directory]::Delete($Path) }
+    } catch { Write-Warning "Could not clean up legacy folder $Path. $($_.Exception.Message)" }
+}
+
+function Remove-DpsMeterLegacyFiles([string]$Path, [string[]]$Names) {
+    if (!(Get-DpsMeterCleanupItem $Path -Directory)) { return }
+    foreach ($name in $Names) {
+        $file = Join-Path $Path $name
+        if (Get-DpsMeterCleanupItem $file) {
+            try { Remove-Item -LiteralPath $file -Force }
+            catch { Write-Warning "Could not remove legacy file $file. $($_.Exception.Message)" }
+        }
+    }
+    Remove-DpsMeterEmptyDirectory $Path
+}
+
+function Remove-DpsMeterLegacyFootprint([string]$LocalData, [string[]]$BackupRoots) {
+    $bridgeFiles = @('pair-action.txt', 'pair-action.txt.next', 'pair-state.txt', 'pair-state.txt.next',
+        'pair-consent.txt', 'pair-companion.lock', 'sync-request.txt', 'sync-request.txt.next',
+        'sync-sample.txt', 'sync-peer.txt', 'sync-peer.txt.next')
+    $companionFiles = @('dps-meter-dependency.ps1', 'dps-meter-lobby.ps1', 'dps-meter-transport.ps1',
+        'seedeeps-dependency.ps1', 'seedeeps-lobby.ps1', 'seedeeps-transport.ps1', 'start-pairing.ps1',
+        'start-companion.vbs', 'dps-meter-launcher.dll', 'wormhole-rs.exe')
+
+    if ($LocalData -and (Get-DpsMeterCleanupItem $LocalData -Directory)) {
+        $localLimakuu = Join-Path $LocalData 'Limakuu'
+        if (Get-DpsMeterCleanupItem $localLimakuu -Directory) {
+            foreach ($name in @('dps-meter', 'seedeeps')) {
+                Remove-DpsMeterLegacyFiles (Join-Path $localLimakuu $name) $bridgeFiles
+            }
+        }
+    }
+
+    foreach ($root in $BackupRoots) {
+        if (!(Get-DpsMeterCleanupItem $root -Directory)) { continue }
+        foreach ($transaction in Get-ChildItem -LiteralPath $root -Force -Directory) {
+            if ($transaction.Name -cnotmatch '\A[a-f0-9]{32}\z' -or
+                !(Get-DpsMeterCleanupItem $transaction.FullName -Directory)) { continue }
+            $staged = Join-Path $transaction.FullName 'staged'
+            $hasStaging = Get-DpsMeterCleanupItem $staged -Directory
+            $savedFolders = @('LimakuuDpsMeter', 'LimakuuSeedeeps')
+            if ($hasStaging) { $savedFolders += 'staged/mod' }
+            foreach ($name in $savedFolders) {
+                $saved = Join-Path $transaction.FullName $name
+                if (!(Get-DpsMeterCleanupItem $saved -Directory)) { continue }
+                Remove-DpsMeterLegacyFiles (Join-Path $saved 'Companion') $companionFiles
+                Remove-DpsMeterLegacyFiles (Join-Path $saved 'Scripts') $bridgeFiles
+                if ($name -eq 'staged/mod') { Remove-DpsMeterLegacyFiles $saved @('wormhole.tgz') }
+                else { Remove-DpsMeterEmptyDirectory $saved }
+            }
+            if ($hasStaging) { Remove-DpsMeterEmptyDirectory $staged }
+            Remove-DpsMeterEmptyDirectory $transaction.FullName
+        }
+    }
 }
 
 function Set-DpsMeterInstallation(
     [string]$Win64, [ValidateSet('install','update','uninstall')][string]$Action,
-    [string]$Source, [string]$Dependency, [string]$LocalLoader, [switch]$AllowDownloads
+    [string]$Source, [string]$LocalLoader, [switch]$AllowDownloads,
+    [string]$LocalData = [Environment]::GetFolderPath('LocalApplicationData')
 ) {
     if (Get-Process -Name 'swords-Win64-Shipping' -ErrorAction SilentlyContinue) { throw 'Close Goobies 2 first.' }
     $win64Path = (Resolve-Path -LiteralPath $Win64).ProviderPath
@@ -108,28 +158,33 @@ function Set-DpsMeterInstallation(
     $target = Join-Path $mods 'LimakuuDpsMeter'
     $legacy = Join-Path $mods 'LimakuuSeedeeps'
     $backups = Join-Path $ue4ss 'dps-meter-backups'
+    $legacyBackups = Join-Path $ue4ss 'seedeeps-backups'
     foreach ($path in @($win64Path, $ue4ss, $mods, $target, $legacy, $backups)) { Assert-DpsMeterDirectory $path }
+
+    if ($Action -eq 'uninstall' -and ![IO.Directory]::Exists($ue4ss)) {
+        Remove-DpsMeterLegacyFootprint $LocalData @()
+        Write-Host 'DPS Meter is uninstalled.'
+        return
+    }
     [IO.Directory]::CreateDirectory($backups) | Out-Null
-    $lease = [IO.File]::Open((Join-Path $backups 'installer.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+    $lock = Join-Path $backups 'installer.lock'
+    $lockItem = Get-Item -LiteralPath $lock -Force -ErrorAction SilentlyContinue
+    if ($lockItem -and ($lockItem.PSIsContainer -or ($lockItem.Attributes -band [IO.FileAttributes]::ReparsePoint))) {
+        throw "Expected an ordinary setup lock at $lock."
+    }
+    $lease = [IO.File]::Open($lock, 'OpenOrCreate', 'ReadWrite', 'None')
     $transaction = Join-Path $backups ([Guid]::NewGuid().ToString('N'))
     $stage = Join-Path $transaction 'staged'
     $loaderStage = Join-Path $stage 'loader'
     $loaderFiles = @()
     $installedLoaderFiles = @()
+    $savedInstallations = @()
     try {
-        $hasLegacy = [IO.Directory]::Exists($legacy)
-        $hasTarget = [IO.Directory]::Exists($target)
-        if ($hasLegacy -and $hasTarget) {
-            throw 'Both mod folders are present. Move LimakuuSeedeeps out of Mods before continuing.'
-        }
-        $existing = if ($hasLegacy) { $legacy } else { $target }
-        $installed = $hasLegacy -or $hasTarget
-        $backup = Join-Path $transaction (Split-Path -Leaf $existing)
-        if ($Action -eq 'install' -and $installed) { throw 'DPS Meter or its earlier beta is already installed. Choose Update.' }
-        if ($Action -ne 'install' -and !$installed) { throw 'DPS Meter is not installed. Choose Install.' }
+        $installed = @(@($target, $legacy) | Where-Object { [IO.Directory]::Exists($_) })
+        if ($Action -eq 'install' -and $installed.Count) { throw 'DPS Meter or its earlier beta is already installed. Choose Update.' }
+        if ($Action -eq 'update' -and !$installed.Count) { throw 'DPS Meter is not installed. Choose Install.' }
         if ($Action -ne 'uninstall') {
             Assert-DpsMeterDirectory $Source
-            Assert-DpsMeterDirectory (Join-Path $existing 'Companion')
             $modStage = Join-Path $stage 'mod'
             Copy-DpsMeterPayload $Source $modStage
             $loader = Test-Path -LiteralPath (Join-Path $ue4ss 'UE4SS.dll') -PathType Leaf
@@ -140,16 +195,26 @@ function Set-DpsMeterInstallation(
                 }
                 [IO.Directory]::CreateDirectory($loaderStage) | Out-Null
                 $loaderFiles = @(Initialize-DpsMeterLoader $loaderStage $LocalLoader ([bool]$AllowDownloads))
+            } else {
+                # The bridge uses the C++ exports of this exact Windows x64 build.
+                # Leave both the shared loader and the active mod intact on mismatch.
+                $hash = Get-FileHash -LiteralPath (Join-Path $ue4ss 'UE4SS.dll') -Algorithm SHA256
+                if ($hash.Hash -ne '3843D81A8280096B0DE3C750EEBF15507E374C250DC551CBF07E7BE7ACC1E2BA') {
+                    throw 'DPS Meter requires the official UE4SS v4.0.0 release build. Setup left your existing loader and mods in place.'
+                }
             }
-            Install-DpsMeterForwarder $modStage $existing $Dependency ([bool]$AllowDownloads)
         }
         if (Get-Process -Name 'swords-Win64-Shipping' -ErrorAction SilentlyContinue) {
             throw 'Goobies 2 started while the installation was being prepared. Close it and try again.'
         }
-        [IO.Directory]::CreateDirectory($mods) | Out-Null
-        [IO.Directory]::CreateDirectory($transaction) | Out-Null
-        if ($installed) { [IO.Directory]::Move($existing, $backup) }
+        if ($Action -ne 'uninstall') { [IO.Directory]::CreateDirectory($mods) | Out-Null }
+        if ($installed.Count) { [IO.Directory]::CreateDirectory($transaction) | Out-Null }
         try {
+            foreach ($existing in $installed) {
+                $backup = Join-Path $transaction (Split-Path -Leaf $existing)
+                [IO.Directory]::Move($existing, $backup)
+                $savedInstallations += @{ Original = $existing; Backup = $backup }
+            }
             foreach ($file in $loaderFiles) {
                 $destination = Join-Path $win64Path $file
                 if ($file -in @('ue4ss/UE4SS-settings.ini', 'ue4ss/LICENSE') -and
@@ -159,11 +224,24 @@ function Set-DpsMeterInstallation(
             }
             if ($Action -ne 'uninstall') { [IO.Directory]::Move($modStage, $target) }
         } catch {
-            foreach ($file in $installedLoaderFiles) { [IO.File]::Delete($file) }
-            if ($installed) { [IO.Directory]::Move($backup, $existing) }
-            throw
+            $failure = $_
+            foreach ($saved in $savedInstallations) {
+                try { [IO.Directory]::Move($saved.Backup, $saved.Original) }
+                catch { Write-Warning "Rollback could not restore $($saved.Original). Previous files are at $($saved.Backup)." }
+            }
+            foreach ($file in $installedLoaderFiles) {
+                try { [IO.File]::Delete($file) }
+                catch { Write-Warning "Rollback could not remove the newly installed file $file." }
+            }
+            throw $failure
         }
-        if ($installed) { Write-Host "Previous mod files saved at $backup" }
+        if ($Action -ne 'install') {
+            try { Remove-DpsMeterLegacyFootprint $LocalData @($backups, $legacyBackups) }
+            catch { Write-Warning "Could not finish legacy cleanup. $($_.Exception.Message)" }
+        }
+        foreach ($saved in $savedInstallations) {
+            if ([IO.Directory]::Exists($saved.Backup)) { Write-Host "Previous mod files saved at $($saved.Backup)" }
+        }
         if ($Action -eq 'uninstall') { Write-Host 'DPS Meter is uninstalled.' }
         else { Write-Host 'DPS Meter will load when you next launch Goobies 2.' }
     } finally {
@@ -182,13 +260,11 @@ function Set-DpsMeterInstallation(
 }
 
 try {
-    foreach ($helper in @((Join-Path $PSScriptRoot 'dps-meter-paths.ps1'),
-            (Join-Path $payload 'Companion/dps-meter-dependency.ps1'))) {
-        if (!(Test-Path -LiteralPath $helper -PathType Leaf)) {
-            throw "Missing $helper. Extract the entire dps-meter ZIP and run setup from that folder."
-        }
-        . $helper
+    $helper = Join-Path $PSScriptRoot 'dps-meter-paths.ps1'
+    if (!(Test-Path -LiteralPath $helper -PathType Leaf)) {
+        throw "Missing $helper. Extract the entire dps-meter ZIP and run setup from that folder."
     }
+    . $helper
     if ($importOnly) { return }
 
     $win64 = Find-GoobiesWin64
@@ -199,12 +275,9 @@ try {
         $action = @{ '1' = 'install'; '2' = 'update'; '3' = 'uninstall' }[$choice]
         if (!$action) { continue }
         try {
-            $dependency = Join-Path $PSScriptRoot 'magic-wormhole-cli-x86_64-pc-windows-gnu.tgz'
-            if (!(Test-Path -LiteralPath $dependency -PathType Leaf)) { $dependency = Join-Path $PSScriptRoot 'wormhole-rs.exe' }
-            if (!(Test-Path -LiteralPath $dependency -PathType Leaf)) { $dependency = $null }
             $localLoader = Join-Path $PSScriptRoot 'UE4SS_v4.0.0.zip'
             if (!(Test-Path -LiteralPath $localLoader -PathType Leaf)) { $localLoader = $null }
-            Set-DpsMeterInstallation $win64 $action $payload $dependency $localLoader -AllowDownloads:(!$Offline)
+            Set-DpsMeterInstallation $win64 $action $payload $localLoader -AllowDownloads:(!$Offline)
         } catch { Write-Host $_.Exception.Message }
     } while ($choice -ne 'q')
 } catch {

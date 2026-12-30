@@ -1,7 +1,7 @@
 # DPS Meter on Nexus Mods
 
-DPS Meter exchanges current DPS, max DPS, kills, and temporary in-run player IDs through Magic Wormhole after players opt in and pair with private invite codes. The game host relays stats between the two guests in a three-player session. Install and Update may download the pinned UE4SS and Magic Wormhole prerequisites from their official releases and verify them before extraction. The [security review](SECURITY.md) describes the data flow and limits. [Nexus Mods File Submission Guidelines](https://help.nexusmods.com/article/28-file-submission-guidelines)
+DPS Meter uses the game’s Steam connection to share Total DMG, Kills, DPS, and Max DPS directly between players who enable sharing in a private two- or three-player lobby. The mod checks Steam identities against the game roster and exchanges temporary session tokens and sequence numbers. Steam determines the route and may use a relay. Sharing stays on between runs with the same party. The [privacy guide](SECURITY.md) describes the data flow and limits. [Nexus Mods File Submission Guidelines](https://help.nexusmods.com/article/28-file-submission-guidelines)
 
-**DPS Meter - Manual Install** is a standard ZIP with AGPL-licensed source and installation instructions for the PowerShell installer. The prerequisites are UE4SS v4.0.0 and Magic Wormhole 0.8.1.
+**DPS Meter - Manual Install** is a ZIP containing the Lua mod, a Windows x64 Steam bridge DLL, the corresponding AGPL-licensed source, a PowerShell installer, and installation instructions. Install and Update can download and verify the official UE4SS v4.0.0 release if missing. Update and Uninstall clean up the former Magic Wormhole companion and pairing files.
 
 OpenAI Codex contributed runtime code, tests, packaging, and documentation. The DPS Meter banner uses AI-generated artwork with lettering rendered in the game’s font.
