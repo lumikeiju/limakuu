@@ -1,0 +1,7 @@
+{
+  "name": "goobies-2-mechanics",
+  "private": true,
+  "dependencies": {
+    "ooz-wasm": "2.0.0"
+  }
+}
