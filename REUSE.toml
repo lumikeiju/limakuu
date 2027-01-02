@@ -12,6 +12,11 @@ SPDX-FileCopyrightText = "Lumikeiju"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 
 [[annotations]]
+path = "skills/goobies-2-mechanics/**"
+SPDX-FileCopyrightText = "Lumikeiju"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+[[annotations]]
 path = "mods/dps-meter/**"
 SPDX-FileCopyrightText = "Lumikeiju"
 SPDX-License-Identifier = "AGPL-3.0-or-later"

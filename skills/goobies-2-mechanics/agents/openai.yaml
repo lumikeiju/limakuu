@@ -1,0 +1,4 @@
+interface:
+  display_name: "Goobies 2 Mechanics"
+  short_description: "Check mechanics against your installed Goobies 2 build"
+  default_prompt: "Use $goobies-2-mechanics to check how a stat affects an ability in my installed game."

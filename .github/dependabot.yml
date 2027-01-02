@@ -12,6 +12,17 @@ updates:
     commit-message:
       prefix: "chore"
       include: "scope"
+  - package-ecosystem: "npm"
+    directory: "/skills/goobies-2-mechanics/scripts"
+    schedule:
+      interval: "weekly"
+      day: "sunday"
+      time: "14:00"
+    cooldown:
+      default-days: 3
+    commit-message:
+      prefix: "chore"
+      include: "scope"
   - package-ecosystem: "uv"
     directory: "/"
     schedule:

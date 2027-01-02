@@ -1,6 +1,6 @@
 set windows-shell := ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command"]
 
-prettier_files := "**/*.{md,json,yaml,yml}"
+prettier_files := "**/*.{md,json,mjs,yaml,yml}"
 
 [private]
 default:
@@ -34,16 +34,16 @@ audit:
 [private]
 check-format:
     bun run prettier --check "{{prettier_files}}"
-    uv run --no-sync ruff format --check scripts
+    uv run --no-sync ruff format --check scripts skills
 
 [private]
 format:
     bun run prettier --write "{{prettier_files}}"
-    uv run --no-sync ruff format scripts
+    uv run --no-sync ruff format scripts skills
 
 [private]
 validate:
-    uv run --no-sync ruff check scripts
+    uv run --no-sync ruff check scripts skills
     uv run --no-sync reuse lint
     uv run --no-sync python -m pytest -q
     git diff --check HEAD
